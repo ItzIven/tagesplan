@@ -24,7 +24,7 @@ let jumpToNow = true;
 let lastToday = C.berlinNow().date;
 let hiddenSince = 0;
 const segIndex = new Map(); // data-k → Abschnitt (für Klicks)
-let segCounter = 0;
+
 
 const view = $('#view');
 
@@ -47,14 +47,14 @@ function holTitle(h) {
   if (h.kind === 'none') return `${h.name} – kein gesetzlicher Feiertag`;
   return `${h.name} – frei nur in: ${h.stateNames.join(', ')}${h.note ? ' (' + h.note + ')' : ''}`;
 }
-function reg(seg) { const k = 's' + (++segCounter); segIndex.set(k, seg); return k; }
+function reg(seg) { const k = `${seg.key}|${seg.segDate || seg.date}`; segIndex.set(k, seg); return k; }
 function dayOpts(effs) { return { effs, filter: settings.filter, state: settings.state }; }
 function effsNow() { return C.effectiveAll(S.all(), { showHidden: settings.showHidden }); }
 
 // ───────────── Rendern ─────────────
 function render() {
   const keepTop = view.scrollTop, keepLeft = view.scrollLeft;
-  segIndex.clear(); segCounter = 0;
+  segIndex.clear();
   const effs = effsNow();
   renderHeader();
   document.body.dataset.view = settings.view;
@@ -78,7 +78,7 @@ function renderHeader() {
     t = `${esc(desk.matches ? fmtDateLong(cursor) : fmtDateMid(cursor))}${hs.length ? `<small>${holidaysHtml(hs)}</small>` : ''}`;
   } else if (v === 'week') {
     const d = weekDays(cursor), a = C.parseYmd(d[0]), b = C.parseYmd(d[6]);
-    t = `KW ${C.isoWeek(cursor)} · ${a.d}.${a.m !== b.m ? ' ' + C.MONTHS_SHORT[a.m - 1] : ''}–${b.d}. ${C.MONTHS_SHORT[b.m - 1]} ${b.y}`;
+    t = desk.matches ? `KW ${C.isoWeek(cursor)} · ${a.d}.${a.m !== b.m ? ' ' + C.MONTHS_SHORT[a.m - 1] : ''}–${b.d}. ${C.MONTHS_SHORT[b.m - 1]} ${b.y}` : `KW ${C.isoWeek(cursor)} · ${a.d}.${a.m}.–${b.d}.${b.m}.${String(b.y).slice(2)}`;
   } else if (v === 'month') { const p = C.parseYmd(cursor); t = `${C.MONTHS[p.m - 1]} ${p.y}`; }
   else t = cursor.slice(0, 4);
   $('#title').innerHTML = t;
@@ -97,7 +97,7 @@ function renderGrid(days, effs) {
   const single = days.length === 1;
   const mobileWeek = !single && !desk.matches;
   const models = days.map((d) => C.buildDay(null, d, dayOpts(effs)));
-  let head = `<div class="ghead" style="--days:${days.length}"><div class="corner"></div>`;
+  let head = `<div class="gtop"><div class="ghead" style="--days:${days.length}"><div class="corner"></div>`;
   for (const m of models) {
     const p = C.parseYmd(m.date);
     const today = m.date === now.date ? ' today' : '';
@@ -114,7 +114,7 @@ function renderGrid(days, effs) {
     for (const t of m.looseTasks.filter((t) => t.startMin == null || t.allDay)) allday += taskChip(t);
     allday += '</div>';
   }
-  allday += '</div>';
+  allday += '</div></div>';
   // Raster
   let body = `<div class="gbody" style="--days:${days.length}"><div class="hours">`;
   for (let h = 0; h < 24; h++) body += `<div>${String(h).padStart(2, '0')}:00</div>`;
@@ -145,27 +145,32 @@ function blockHtml(b, single) {
   const heightPx = Math.max(20, (b.endMin - b.startMin) / 60 * hhEff);
   const { col, cols } = b.layout || { col: 0, cols: 1 };
   const style = `top:calc(${b.startMin / 60} * var(--hh));height:calc(${Math.max(b.endMin - b.startMin, 20) / 60} * var(--hh) - 2px);left:calc(${col} / ${cols} * 100% + 2px);width:calc(100% / ${cols} - 4px)`;
-  const cls = `block ${b.cat}${b.overlap ? ' overlap' : ''}${heightPx < 38 ? ' compact' : ''}`;
+  const cls = `block ${b.cat}${b.overlap ? ' overlap' : ''}`;
   const g = b.source === 'google' ? '<span class="gicon" title="Aus Google Kalender">G </span>' : '';
   const label = `${b.title}, ${fmtTimeRange(b)}${b.tasks.length ? `, ${b.tasks.length} Aufgaben` : ''}`;
-  if (heightPx < 38) {
-    return `<div class="${cls}" style="${style}" data-k="${k}" data-open="block" role="button" tabindex="0" aria-label="${esc(label)}"><div class="bt">${g}${esc(b.title)}</div><div class="bm">${esc(fmtTimeRange(b))}${b.tasks.length ? ` · ☐ ${b.tasks.filter((t) => !t.done).length}` : ''}</div></div>`;
+  const ovIcon = b.overlap ? `<span class="ovi" title="Überschneidung mit ${esc(b.overlapWith.join(', '))}">⚠</span>` : '';
+  if (heightPx < 30) {
+    return `<div class="${cls}" style="${style}" data-k="${k}" data-open="block" role="button" tabindex="0" aria-label="${esc(label)}"><div class="bh"><span class="bt">${ovIcon}${g}${esc(b.title)}</span><span class="bm">${esc(fmtTimeRange(b))}${b.tasks.length ? ` · ☐ ${b.tasks.filter((t) => !t.done).length}` : ''}</span></div></div>`;
   }
-  const lineH = desk.matches ? 22 : 28;
-  const headerH = (desk.matches ? 34 : 38) + (b.overlap ? 15 : 0);
-  const fit = Math.floor((heightPx - headerH - 4) / lineH);
+  const lineH = desk.matches ? 20 : 27;
+  const roomy = heightPx >= 96;
+  const headerH = roomy ? (desk.matches ? 34 : 38) + (b.overlap ? 15 : 0) : (desk.matches ? 20 : 22);
+  const fit = Math.floor((heightPx - headerH - 8) / lineH);
   let tasksHtml = '';
   let meta = esc(fmtTimeRange(b));
+  let count = '';
   if (b.tasks.length) {
-    if (fit < 1) meta += ` · ☐ ${b.tasks.filter((t) => !t.done).length}/${b.tasks.length}`;
+    if (fit < 1) count = ` · ☐ ${b.tasks.filter((t) => !t.done).length}/${b.tasks.length}`;
     else {
       const show = fit >= b.tasks.length ? b.tasks.length : fit - 1;
       tasksHtml = `<ul class="tasks">${b.tasks.slice(0, show).map((t) => taskLi(t)).join('')}</ul>`;
       if (show < b.tasks.length) tasksHtml += `<div class="more">+ ${b.tasks.length - show} weitere Aufgabe${b.tasks.length - show > 1 ? 'n' : ''}</div>`;
     }
   }
-  const ov = b.overlap ? `<div class="ov">⚠ Überschneidung mit ${esc(b.overlapWith.join(', '))}</div>` : '';
-  return `<div class="${cls}" style="${style}" data-k="${k}" data-open="block" role="button" tabindex="0" aria-label="${esc(label)}"><div class="bt">${g}${esc(b.title)}</div><div class="bm">${meta}</div>${ov}${tasksHtml}</div>`;
+  const head = roomy
+    ? `<div class="bt">${g}${esc(b.title)}</div><div class="bm">${meta}${count}</div>${b.overlap ? `<div class="ov">⚠ Überschneidung mit ${esc(b.overlapWith.join(', '))}</div>` : ''}`
+    : `<div class="bh"><span class="bt">${ovIcon}${g}${esc(b.title)}</span><span class="bm">${meta}${count}</span></div>`;
+  return `<div class="${cls}" style="${style}" data-k="${k}" data-open="block" role="button" tabindex="0" aria-label="${esc(label)}">${head}${tasksHtml}</div>`;
 }
 
 function taskLi(t, tag = 'li') {
@@ -185,8 +190,9 @@ function renderMonth(effs) {
   const p = C.parseYmd(first);
   const last = C.ymd(p.y, p.m, C.daysInMonth(p.y, p.m));
   let d = C.startOfWeek(first);
-  const max = desk.matches ? 4 : 3;
-  let html = `<div class="month"><div class="mhead">${C.WEEKDAYS_SHORT.map((w) => `<div>${w}</div>`).join('')}</div>`;
+  const max = desk.matches ? 5 : 3;
+  const nWeeks = Math.ceil((C.diffDays(C.startOfWeek(first), last) + 1) / 7);
+  let html = `<div class="month" style="grid-template-rows:auto repeat(${nWeeks}, minmax(92px, 1fr))"><div class="mhead">${C.WEEKDAYS_SHORT.map((w) => `<div>${w}</div>`).join('')}</div>`;
   while (d <= last) {
     html += '<div class="mweek">';
     for (let i = 0; i < 7; i++, d = C.addDays(d, 1)) {
@@ -272,9 +278,9 @@ function scrollToNow() {
     if (!col) return;
     const hh = col.offsetHeight / 24;
     const target = (col.dataset.date === now.date ? now.minutes : 7 * 60) / 60 * hh;
-    const headH = $('.ghead').offsetHeight + $('.allday').offsetHeight;
+    const headH = $('.gtop').offsetHeight;
     view.scrollTop = Math.max(0, $('.gbody').offsetTop + target - headH - view.clientHeight * 0.3);
-    if (settings.view === 'week' && !desk.matches && col.dataset.date === now.date) view.scrollLeft = Math.max(0, col.offsetLeft - parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gutter')) - 8);
+    if (settings.view === 'week' && !desk.matches && col.dataset.date === now.date) view.scrollLeft = Math.max(0, col.offsetLeft - parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gutter')));
     else view.scrollLeft = 0;
   } else if (settings.view === 'year') {
     const el = $(`.yday[data-goto="${now.date}"]`);
@@ -351,14 +357,15 @@ view.addEventListener('keydown', (e) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.target.closest('input, textarea, select, dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.key === 'ArrowLeft') go(-1);
-  else if (e.key === 'ArrowRight') go(1);
-  else if (e.key === 't' || e.key === 'h') goToday();
-  else if (e.key === 'n' || e.key === '+') openNew({});
-  else if (e.key === '1' || e.key === 'd') setView('day');
-  else if (e.key === '2' || e.key === 'w') setView('week');
-  else if (e.key === '3' || e.key === 'm') setView('month');
-  else if (e.key === '4' || e.key === 'j' || e.key === 'y') setView('year');
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (key === 'ArrowLeft') go(-1);
+  else if (key === 'ArrowRight') go(1);
+  else if (key === 't' || key === 'h') goToday();
+  else if (key === 'n' || key === '+') openNew({});
+  else if (key === '1' || key === 'd') setView('day');
+  else if (key === '2' || key === 'w') setView('week');
+  else if (key === '3' || key === 'm') setView('month');
+  else if (key === '4' || key === 'j' || key === 'y') setView('year');
 });
 
 // ───────────── Abhaken ─────────────
@@ -588,7 +595,8 @@ ed.form.addEventListener('submit', async (e) => {
   const seg = ed.seg;
   if (old.repeat) {
     const repeatChanged = JSON.stringify(normRep(old.repeat)) !== JSON.stringify(normRep(f.repeat)) || old.kind !== f.kind;
-    const scope = repeatChanged ? 'all' : await askScope('Ändern');
+    const onlyDone = !repeatChanged && ['title', 'cat', 'date', 'allDay', 'start', 'end'].every((k) => (f[k] ?? null) === (seg[k] ?? null)) && (f.note || '') === (seg.note || '');
+    const scope = repeatChanged ? 'all' : onlyDone ? 'one' : await askScope('Ändern');
     if (!scope) return;
     const data = JSON.parse(JSON.stringify(old));
     if (scope === 'one') {
@@ -644,6 +652,7 @@ $('#ed-delete').addEventListener('click', async () => {
     S.put(row.id, row.data || {}, { deleted: true });
   }
   ed.dlg.close();
+  if (row.google) { toast(`„${seg.title}“ gelöscht – kommt auch beim nächsten Google-Abgleich nicht wieder`, 'Rückgängig', () => S.put(row.id, before.data, { deleted: before.deleted })); return; }
   toast(`„${seg.title}“ gelöscht`, 'Rückgängig', () => S.put(row.id, before.data, { deleted: before.deleted }));
 });
 
