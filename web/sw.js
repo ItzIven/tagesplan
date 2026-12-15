@@ -1,0 +1,37 @@
+// Service Worker: App offline verfügbar machen; neue Version (VERSION wird beim Deploy gesetzt) wird sofort installiert
+// und beim nächsten Öffnen aktiv.
+const VERSION = '__BUILD__';
+const CACHE = 'tagesplan-' + VERSION;
+const ASSETS = [
+  './', 'index.html', 'css/app.css', 'js/app.js', 'js/core.js', 'js/store.js', 'js/sync.js',
+  'vendor/supabase.js', 'fonts/inter-latin-wght-normal.woff2', 'fonts/inter-latin-ext-wght-normal.woff2',
+  'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('tagesplan-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return; // Supabase & Co. nie cachen
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const hit = await cache.match(req, { ignoreSearch: req.mode === 'navigate' || url.pathname.endsWith('/') });
+    if (hit) return hit;
+    try {
+      const res = await fetch(req);
+      if (res.ok && res.type === 'basic') cache.put(req, res.clone());
+      return res;
+    } catch (err) {
+      if (req.mode === 'navigate') { const idx = await cache.match('index.html'); if (idx) return idx; }
+      throw err;
+    }
+  })());
+});

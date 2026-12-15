@@ -1,0 +1,52 @@
+# Tests ausführen und die App (Ordner web/) bei jedem Push auf GitHub Pages veröffentlichen.
+name: Tests & GitHub Pages
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tests der gemeinsamen Logik
+        run: node --test tests/*.test.mjs
+      - name: Gemeinsame Datei für Edge Functions prüfen
+        run: |
+          if [ -e supabase/functions/_shared/core.js ]; then
+            cmp web/js/core.js supabase/functions/_shared/core.js
+          fi
+      - name: Seite zusammenstellen (Version eintragen)
+        run: |
+          VERSION="$(date -u +%Y%m%d-%H%M)-${GITHUB_SHA::7}"
+          cp -rL web _site
+          sed -i "s/__BUILD__/${VERSION}/g" _site/sw.js _site/js/app.js
+          echo "Version ${VERSION}"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
