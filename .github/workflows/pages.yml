@@ -3,7 +3,7 @@ name: Tests & GitHub Pages
 
 on:
   push:
-    branches: [main, 'claude/**']
+    branches: [main]
   workflow_dispatch:
 
 permissions:
