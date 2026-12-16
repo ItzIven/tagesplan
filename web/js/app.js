@@ -90,6 +90,7 @@ function renderHeader() {
 }
 
 function renderStatus() { $('#status').innerHTML = Sync.statusHtml(); }
+$('#status').addEventListener('click', (e) => { if (e.target.closest('[data-action="menu-login"]')) openMenu(); });
 
 // Zeitraster für Tag und Woche
 function renderGrid(days, effs) {
@@ -736,7 +737,7 @@ document.addEventListener('visibilitychange', () => {
 setInterval(tickNow, 30 * 1000);
 render();
 Sync.init({ render, renderStatus, toast });
-window.tagesplan = { render, C, S, settings }; // für Tests und Fehlersuche
+window.tagesplan = { render, C, S, Sync, settings }; // für Tests und Fehlersuche
 
 // Service Worker: neue Version wird beim nächsten Öffnen aktiv
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
