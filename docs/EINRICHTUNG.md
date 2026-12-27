@@ -39,4 +39,4 @@ select vault.create_secret('https://qyyktaxlwqwkqzcxjwhr.supabase.co/functions/v
 2. Claude → **Einstellungen → Connectors → Hinzufügen → Eigenen Connector hinzufügen**: Name „Tagesplan“, Adresse
    `https://qyyktaxlwqwkqzcxjwhr.supabase.co/functions/v1/tagesplan-mcp` → verbinden → anmelden → **Erlauben**.
 
-Der Connector rechnet Feiertage immer für Mecklenburg-Vorpommern.
+Das in der App gewählte Bundesland gilt auch für den Connector.

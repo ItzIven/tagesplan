@@ -59,7 +59,7 @@ function makeServer(supabase: any) {
     // deno-lint-ignore no-explicit-any
     const build = (max: number): any => ({
       timezone: C.TZ, now: C.berlinISO(now.date, now.time), filter, last_google_sync: sync,
-      days: Array.from({ length: days }, (_, i) => C.publicDay(rows, C.addDays(first, i), { filter }, max)),
+      days: Array.from({ length: days }, (_, i) => C.publicDay(rows, C.addDays(first, i), { filter, state: C.stateOf(rows) }, max)),
     });
     let out = build(160);
     if (size(out) > MAX_BYTES) out = build(50);
@@ -90,7 +90,7 @@ function makeServer(supabase: any) {
     const fail = (text: string): any => ({ isError: true, content: [{ type: 'text', text }] });
     for (let i = 0; i < 4; i++) {
       const rows = await loadRows(supabase);
-      const task = C.findTask(rows, date, task_id);
+      const task = C.findTask(rows, date, task_id, { state: C.stateOf(rows) });
       if (!task) return fail('Diese Aufgabe gibt es an diesem Tag nicht.');
       const out = { date, changed: false, task: { id: task_id, title: task.title.slice(0, 160), category: task.cat, time: task.start && !task.allDay ? C.berlinISO(task.date, task.start) : null, done } };
       if (task.done === done) return result(out);

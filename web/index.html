@@ -86,13 +86,14 @@
         <div id="ed-repeat-more" class="hidden" style="display:flex;flex-direction:column;gap:10px;margin-top:10px">
           <div class="wdays" id="ed-wdays" aria-label="Wochentage"></div>
           <label class="f">Endet am (optional) <input type="date" id="ed-until"></label>
+          <p class="muted hidden" id="ed-monthhint" style="margin:0">In Monaten ohne diesen Tag fällt der Termin aus.</p>
           <label class="switch"><input type="checkbox" id="ed-skiphol"> An Feiertagen aussetzen</label>
         </div>
       </div>
       <label class="f">Notiz <textarea id="ed-note" maxlength="4000"></textarea></label>
       <label class="switch hidden" id="ed-hidden-wrap"><input type="checkbox" id="ed-hidden"> Im Tagesplan ausblenden</label>
-      <div class="err-text" id="ed-err" role="alert"></div>
     </div>
+    <div class="err-text dlg-err" id="ed-err" role="alert"></div>
     <div class="dlg-foot">
       <button type="button" class="btn danger hidden" id="ed-delete">Löschen</button>
       <span class="grow"></span>
@@ -130,7 +131,7 @@
     <div class="dlg-head"><h2 id="dt-title"></h2>
       <button type="button" class="icon-btn" data-close aria-label="Schließen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="dlg-body" id="dt-body"></div>
-    <div class="dlg-foot"><button type="button" class="btn" id="dt-addtask">+ Aufgabe</button><span class="grow"></span><button type="button" class="btn primary" id="dt-edit">Bearbeiten</button></div>
+    <div class="dlg-foot" id="dt-foot"><button type="button" class="btn" id="dt-addtask">+ Aufgabe</button><span class="grow"></span><button type="button" class="btn primary" id="dt-edit">Bearbeiten</button></div>
   </div>
 </dialog>
 

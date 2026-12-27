@@ -99,7 +99,7 @@ export async function refreshDuplicates(user) {
   for (const r of rows) {
     const g = r.google;
     if (!g || g.gone) continue;
-    let res = r.deleted || r.data?.hidden ? { match: null, dup: null } : C.detectDuplicate(g, own);
+    let res = r.deleted || r.data?.hidden ? { match: null, dup: null } : C.detectDuplicate(g, own, C.stateOf(own));
     // abgehakter Hinweis verschwindet; der Schlüssel bleibt, damit er nur bei geänderten Zeiten wiederkommt
     if (res.dup && r.data?.dupDone === res.dup.key) res = { match: res.match, dup: { key: res.dup.key, text: null } };
     if (JSON.stringify([g.match ?? null, g.dup?.key ?? null, g.dup?.text ?? null]) !== JSON.stringify([res.match, res.dup?.key ?? null, res.dup?.text ?? null])) changes.push({ id: r.id, ...res });

@@ -113,8 +113,8 @@ button { cursor: pointer; }
 .block .ov { font-size: 10.5px; color: var(--overlap); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .block .more { font-size: 11px; color: var(--muted); margin-top: auto; }
 .block .bh { display: flex; gap: 6px; align-items: baseline; min-width: 0; }
-.block .bh .bt { flex: 0 1 auto; min-width: 0; }
-.block .bh .bm { flex: 1 1 auto; min-width: 0; }
+.block .bh .bt { flex: 0 0 auto; max-width: 100%; }
+.block .bh .bm { flex: 1 1 0; min-width: 0; }
 .ovi { color: var(--overlap); margin-right: 3px; }
 .gicon { font-size: 10px; opacity: .8; }
 .tasks { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; min-height: 0; overflow: hidden; }
@@ -122,6 +122,9 @@ button { cursor: pointer; }
 .task.notime { padding-right: 2px; }
 .task .tt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; cursor: pointer; }
 .task .tm { position: absolute; top: 1px; right: 2px; font-size: 10px; color: var(--muted); font-weight: 600; }
+.todaylist .task.dup .tt { white-space: normal; }
+.block, .taskcard { container-type: inline-size; }
+@container (max-width: 100px) { .task .tm { display: none; } .task { padding-right: 0; } }
 .task.done .tt { text-decoration: line-through; color: var(--faint); }
 .check { appearance: none; -webkit-appearance: none; width: 18px; height: 18px; flex: none; border-radius: 5px; border: 1.5px solid var(--muted); background: transparent; margin: 0; display: grid; place-items: center; cursor: pointer; position: relative; }
 .check::after { content: ''; position: absolute; inset: -12px; } /* große Tippfläche */
@@ -196,8 +199,8 @@ label.f { display: flex; flex-direction: column; gap: 5px; font-size: 12px; colo
 .row3 { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 10px; }
 .switch { display: flex; align-items: center; gap: 10px; font-size: 15px; min-height: 40px; cursor: pointer; }
 .switch input { width: 22px; height: 22px; accent-color: var(--arbeit); }
-.wdays { display: flex; gap: 5px; flex-wrap: wrap; }
-.wdays button { width: 42px; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-weight: 600; }
+.wdays { display: flex; gap: 5px; }
+.wdays button { flex: 1 1 0; min-width: 0; padding: 0; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-weight: 600; }
 .wdays button[aria-pressed="true"] { background: var(--arbeit-bg); color: var(--text); border-color: var(--arbeit); }
 .notice { border-radius: 10px; padding: 10px 12px; font-size: 13.5px; background: var(--surface); border: 1px solid var(--line); }
 .notice.google { border-color: rgba(91,167,232,.45); }
@@ -206,8 +209,9 @@ label.f { display: flex; flex-direction: column; gap: 5px; font-size: 12px; colo
 .seg.cat button[data-cat="privat"][aria-pressed="true"] { background: var(--privat-bg); color: var(--privat); }
 .seg.full { display: flex; } .seg.full button { flex: 1; height: 40px; }
 .menu-list { display: flex; flex-direction: column; gap: 8px; }
-.menu-list .btn { text-align: left; width: 100%; }
+.menu-list .btn { text-align: center; width: 100%; }
 .muted { color: var(--muted); font-size: 13px; }
+.dlg-err:not(:empty) { padding: 8px 16px 0; }
 .err-text { color: var(--err); font-size: 13px; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--safe-b) + 140px); background: var(--surface2); border: 1px solid var(--line); padding: 10px 14px; border-radius: 12px; z-index: 100; box-shadow: 0 8px 30px rgba(0,0,0,.5); font-size: 14px; max-width: calc(100vw - 32px); display: flex; gap: 10px; align-items: center; }
 .toast button { background: none; border: 0; color: var(--arbeit); font-weight: 700; min-height: 44px; padding: 0 10px; }
@@ -260,6 +264,7 @@ label.f { display: flex; flex-direction: column; gap: 5px; font-size: 12px; colo
   .todaylist .task, #dt-body .task { min-height: 44px; align-items: center; }
   #dt-body .task .tm { top: 50%; transform: translateY(-50%); }
   .check { width: 20px; height: 20px; }
+  .dlg-foot { flex-wrap: nowrap; } .dlg-foot .btn { padding: 0 13px; }
 }
 @media (max-width: 380px) {
   .seg button { padding: 0 9px; }

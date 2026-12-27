@@ -140,3 +140,13 @@ test('Google-Termin ohne Dauer bleibt ohne Dauer', () => {
   assert.equal(C.buildDay([g], '2026-07-01').blocks[0].endMin, 600);
   assert.equal(C.buildDay([g], '2026-07-02').blocks.length, 0);
 });
+
+test('Zusammenführen gleichzeitiger Änderungen', () => {
+  const base = { title: 'A', note: 'n', doneDates: { '2026-12-01': true }, exceptions: { x: { title: 'q' } } };
+  const local = { title: 'B', doneDates: { '2026-12-01': true, '2026-12-02': true }, exceptions: { x: { title: 'q' } } }; // Notiz gelöscht
+  const remote = { note: 'n', title: 'A', cat: 'arbeit', doneDates: { '2026-12-03': true }, exceptions: { x: { title: 'q' }, y: { deleted: true } } };
+  assert.deepEqual(C.mergeData(base, local, remote), { title: 'B', cat: 'arbeit', doneDates: { '2026-12-02': true, '2026-12-03': true }, exceptions: { x: { title: 'q' }, y: { deleted: true } } });
+  assert.equal(C.mergeData({ title: 'A' }, { title: 'L' }, { title: 'R' }).title, 'L');
+  assert.equal(C.stateOf([{ id: '_settings', data: { state: 'BY' } }]), 'BY');
+  assert.equal(C.stateOf([]), 'MV');
+});

@@ -47,6 +47,7 @@ function holTitle(h) {
   if (h.kind === 'none') return `${h.name} – kein gesetzlicher Feiertag`;
   return `${h.name} – frei nur in: ${h.stateNames.join(', ')}${h.note ? ' (' + h.note + ')' : ''}`;
 }
+let detailSegs = new Map(); // Aufgaben im offenen Details-Fenster (überleben ein Neuzeichnen)
 function reg(seg) { const k = `${seg.key}|${seg.segDate || seg.date}`; segIndex.set(k, seg); return k; }
 function dayOpts(effs) { return { effs, filter: settings.filter, state: settings.state }; }
 function effsNow() { return C.effectiveAll(S.all(), { showHidden: settings.showHidden }); }
@@ -177,7 +178,7 @@ function blockHtml(b, single) {
 function taskLi(t, tag = 'li') {
   const k = reg(t);
   const time = t.start && !t.allDay ? `<span class="tm">${esc(t.start)}</span>` : '';
-  return `<${tag} class="task${t.done ? ' done' : ''}${time ? '' : ' notime'}" data-k="${k}"><input type="checkbox" class="check" data-k="${k}" ${t.done ? 'checked' : ''} aria-label="${esc(t.title)} erledigt"><span class="tt" data-open="task" data-k="${k}" title="${esc(t.title)}">${esc(t.title)}</span>${time}</${tag}>`;
+  return `<${tag} class="task${t.source === 'dup' ? ' dup' : ''}${t.done ? ' done' : ''}${time ? '' : ' notime'}" data-k="${k}"><input type="checkbox" class="check" data-k="${k}" ${t.done ? 'checked' : ''} aria-label="${esc(t.title)} erledigt"><span class="tt" data-open="task" data-k="${k}" title="${esc(t.title)}">${esc(t.title)}</span>${time}</${tag}>`;
 }
 function taskChip(t) {
   const k = reg(t);
@@ -393,16 +394,18 @@ function openDetails(seg) {
   if (seg.note) html += `<div class="notice" style="white-space:pre-wrap">${esc(seg.note)}</div>`;
   html += `<h4 style="margin:4px 0 0;font-size:13px;color:var(--muted)">Aufgaben</h4>`;
   html += tasks.length ? `<ul class="tasks todaylist" style="margin:0">${tasks.map((t) => taskLi(t)).join('')}</ul>` : '<div class="empty">Keine Aufgaben in diesem Block.</div>';
+  detailSegs = new Map(tasks.map((t) => [reg(t), t]));
   $('#dt-body').innerHTML = html;
+  $('#dt-foot').classList.remove('hidden');
   $('#dt-edit').classList.toggle('hidden', seg.kind !== 'block');
   $('#dt-addtask').classList.toggle('hidden', !!seg.allDay);
   dlg.showModal();
 }
 $('#dt-body').addEventListener('click', (e) => {
   const chk = e.target.closest('.check');
-  if (chk) { const seg = segIndex.get(chk.dataset.k); if (seg) { toggleDone(seg, chk.checked); chk.closest('.task').classList.toggle('done', chk.checked); } return; }
+  if (chk) { const seg = detailSegs.get(chk.dataset.k); if (seg) { toggleDone(seg, chk.checked); chk.closest('.task').classList.toggle('done', chk.checked); } return; }
   const open = e.target.closest('[data-open="task"]');
-  if (open) { const seg = segIndex.get(open.dataset.k); $('#details').close(); if (seg) openEditor(seg); }
+  if (open) { const seg = detailSegs.get(open.dataset.k); $('#details').close(); if (seg) openEditor(seg); }
 });
 $('#dt-edit').addEventListener('click', () => { const s = detailsSeg; $('#details').close(); if (s) openEditor(s); });
 $('#dt-addtask').addEventListener('click', () => {
@@ -414,6 +417,20 @@ $('#dt-addtask').addEventListener('click', () => {
   const start = longest && longest.key === b.key ? '' : C.fromMin(b.startMin);
   openNew({ kind: 'task', date: b.segDate, cat: b.cat, start });
 });
+
+/** Doppelt-Hinweis vollständig zeigen */
+function openDupHint(seg) {
+  detailsSeg = null;
+  detailSegs = new Map([[reg(seg), seg]]);
+  $('#dt-title').textContent = 'Doppelter Termin?';
+  $('#dt-body').innerHTML = `<div style="line-height:1.5">${esc(seg.title)}</div>
+    <div class="muted">Der Google-Termin ist deshalb nicht zusätzlich eingetragen. Der Hinweis verschwindet, wenn die Zeiten gleich sind, sich nicht mehr überschneiden oder du ihn abhakst.</div>
+    ${seg.link ? `<div class="notice google"><a href="${esc(seg.link)}" target="_blank" rel="noopener">Termin in Google öffnen</a></div>` : ''}
+    <ul class="tasks todaylist" style="margin:0">${taskLi({ ...seg, title: 'Erledigt', start: null })}</ul>`;
+  $('#dt-body [data-open]').removeAttribute('data-open');
+  $('#dt-foot').classList.add('hidden');
+  if (!$('#details').open) $('#details').showModal();
+}
 
 // ───────────── Editor ─────────────
 const ed = {
@@ -430,8 +447,10 @@ wdWrap.addEventListener('click', (e) => {
 for (const b of $$('#ed-kind [data-kind]')) b.addEventListener('click', () => { ed.kind = b.dataset.kind; syncEditorUi(); });
 for (const b of $$('#ed-cat [data-cat]')) b.addEventListener('click', () => { ed.cat = b.dataset.cat; syncEditorUi(); });
 $('#ed-allday').addEventListener('change', syncEditorUi);
+$('#ed-date').addEventListener('change', syncEditorUi);
 $('#ed-freq').addEventListener('change', () => { if ($('#ed-freq').value === 'weekly' && !ed.wdays.length) ed.wdays = [C.weekday($('#ed-date').value || cursor)]; syncEditorUi(); });
 for (const el of $$('[data-close]')) el.addEventListener('click', () => el.closest('dialog').close());
+for (const d of $$('dialog')) d.addEventListener('close', () => $$('.toast', d).forEach((t) => document.body.appendChild(t)));
 for (const d of $$('dialog')) d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
 
 function syncEditorUi() {
@@ -451,6 +470,7 @@ function syncEditorUi() {
   $('#ed-iv-wrap').classList.toggle('hidden', !freq);
   $('#ed-wdays').classList.toggle('hidden', freq !== 'weekly');
   const unit = { daily: 'Tage', weekly: 'Wochen', monthly: 'Monate', yearly: 'Jahre' }[freq] || '';
+  $('#ed-monthhint').classList.toggle('hidden', !(freq === 'monthly' && +$('#ed-date').value.slice(8) > 28));
   $('#ed-iv-wrap').firstChild.textContent = `Alle … ${unit} `;
   $('#ed-repeat-wrap').classList.toggle('hidden', !!locked);
   $('#ed-kind').classList.toggle('hidden', !!locked);
@@ -499,10 +519,10 @@ function openEditor(seg) {
   const row = S.get(rowId);
   if (!row) return;
   if (seg.source === 'dup') {
-    toast('Hinweis aus dem Google-Abgleich. Er verschwindet von selbst, wenn sich der Termin geklärt hat.');
+    openDupHint(seg);
     return;
   }
-  ed.seg = seg; ed.row = row; ed.isNew = false;
+  ed.seg = seg; ed.row = JSON.parse(JSON.stringify(row)); ed.isNew = false; // Stand beim Öffnen
   const d = row.data || {};
   const google = row.google;
   ed.kind = seg.kind;
@@ -555,15 +575,21 @@ function readForm() {
   f.done = $('#ed-done').checked;
   return f;
 }
-function validate(f) {
+function validate(f, seriesStart = f.date) {
   if (!f.title) return 'Bitte einen Titel eingeben.';
   if (!C.isYmd(f.date)) return 'Bitte ein gültiges Datum wählen.';
   if (f.kind === 'block' && !f.allDay) {
     if (!f.start || !f.end) return 'Bitte Start und Ende angeben (oder „Ganztägig“).';
     if (f.start === f.end) return 'Start und Ende sind gleich.';
   }
-  if (f.repeat && f.repeat.until && f.repeat.until < f.date) return 'Das Enddatum der Wiederholung liegt vor dem Datum.';
+  if (f.repeat && f.repeat.until && f.repeat.until < seriesStart) return 'Das Enddatum der Wiederholung liegt vor dem ersten Termin.';
   return null;
+}
+
+/** Speichert die Änderung gegenüber dem Stand beim Öffnen; was inzwischen woanders geändert wurde, bleibt erhalten */
+function save(data) {
+  const cur = S.get(ed.row.id);
+  S.put(ed.row.id, cur ? C.mergeData(ed.row.data, data, cur.data) : data, { deleted: false });
 }
 
 ed.form.addEventListener('submit', async (e) => {
@@ -577,16 +603,17 @@ ed.form.addEventListener('submit', async (e) => {
     if (!data.note) delete data.note;
     data.hidden = $('#ed-hidden').checked || undefined;
     if (!data.hidden) delete data.hidden;
-    S.put(row.id, data);
+    save(data);
     ed.dlg.close();
     if ($('#ed-hidden').checked) toast('Ausgeblendet. Wieder einblenden: Menü → „Ausgeblendete Google-Termine zeigen“.');
     return;
   }
-  const err = validate(f);
+  const inSeries = row && row.data.repeat && f.repeat && f.date === ed.seg.date;
+  const err = validate(f, inSeries ? row.data.date : f.date);
   if (err) { $('#ed-err').textContent = err; return; }
   if (ed.isNew) {
     const data = { kind: f.kind, title: f.title, cat: f.cat, date: f.date, allDay: f.allDay, start: f.start, end: f.end, note: f.note, repeat: f.repeat };
-    if (f.kind === 'task' && !f.repeat) data.done = f.done;
+    if (f.kind === 'task' && f.done) { if (f.repeat) data.doneDates = { [f.date]: true }; else data.done = true; }
     S.put(newId(), clean(data));
     ed.dlg.close();
     if (f.date !== cursor && settings.view === 'day') { cursor = f.date; render(); }
@@ -597,9 +624,11 @@ ed.form.addEventListener('submit', async (e) => {
   if (old.repeat) {
     const repeatChanged = JSON.stringify(normRep(old.repeat)) !== JSON.stringify(normRep(f.repeat)) || old.kind !== f.kind;
     const onlyDone = !repeatChanged && ['title', 'cat', 'date', 'allDay', 'start', 'end'].every((k) => (f[k] ?? null) === (seg[k] ?? null)) && (f.note || '') === (seg.note || '');
+    if (!f.repeat && !confirm('Wiederholung entfernen? Es bleibt nur dieser eine Termin. Alle anderen Termine der Serie, auch vergangene, verschwinden.')) return;
     const scope = repeatChanged ? 'all' : onlyDone ? 'one' : await askScope('Ändern');
     if (!scope) return;
     const data = JSON.parse(JSON.stringify(old));
+    let occ = seg.occDate;
     if (scope === 'one') {
       const ex = { ...(data.exceptions?.[seg.occDate] || {}) };
       for (const k of ['title', 'cat', 'date', 'allDay', 'start', 'end', 'note']) {
@@ -610,25 +639,34 @@ ed.form.addEventListener('submit', async (e) => {
       data.exceptions = { ...(data.exceptions || {}), [seg.occDate]: ex };
       if (!Object.keys(ex).length) delete data.exceptions[seg.occDate];
     } else {
+      // Nur geänderte Felder auf die Serie übertragen; ein einzeln geänderter Termin soll seine Werte nicht allen aufdrücken
+      const changed = ['title', 'cat', 'allDay', 'start', 'end', 'note'].filter((k) => (f[k] || null) !== (seg[k] || null));
+      for (const k of changed) data[k] = f[k];
+      data.kind = f.kind; data.repeat = f.repeat;
+      const ex = data.exceptions?.[seg.occDate];
+      if (ex && !ex.deleted) { for (const k of changed) delete ex[k]; if (!Object.keys(ex).length) delete data.exceptions[seg.occDate]; }
       const delta = C.diffDays(seg.date, f.date);
-      Object.assign(data, { kind: f.kind, title: f.title, cat: f.cat, allDay: f.allDay, start: f.start, end: f.end, note: f.note, repeat: f.repeat });
-      if (delta && !repeatChanged) {
+      if (!data.repeat) { for (const k of ['title', 'cat', 'date', 'allDay', 'start', 'end', 'note']) data[k] = f[k]; delete data.exceptions; }
+      else if (delta && !repeatChanged) {
         data.date = C.addDays(old.date, delta);
-        if (data.repeat && data.repeat.freq === 'weekly') data.repeat.weekdays = data.repeat.weekdays.map((w) => ((w - 1 + delta) % 7 + 7) % 7 + 1).sort();
-      } else if (repeatChanged && f.date !== seg.date) data.date = f.date;
-      if (!data.repeat) { data.date = f.date; delete data.exceptions; }
-      // Ausnahme dieses Termins bei „alle“ für die geänderten Felder aufheben
-      if (data.exceptions && data.exceptions[seg.occDate] && !data.exceptions[seg.occDate].deleted) delete data.exceptions[seg.occDate];
+        if (data.repeat.freq === 'weekly') data.repeat.weekdays = data.repeat.weekdays.map((w) => ((w - 1 + delta) % 7 + 7) % 7 + 1).sort();
+        // Ausnahmen und Häkchen wandern mit, sonst tauchen gelöschte Termine wieder auf
+        const shift = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [C.addDays(k, delta), v]));
+        if (data.exceptions) data.exceptions = shift(data.exceptions);
+        if (data.doneDates) data.doneDates = shift(data.doneDates);
+        occ = C.addDays(occ, delta);
+        if (data.exceptions?.[occ]?.date) delete data.exceptions[occ].date;
+      } else if (delta) data.date = f.date;
     }
     if (f.kind === 'task') {
-      if (data.repeat) { const dd = { ...(data.doneDates || {}) }; if (f.done) dd[seg.occDate] = true; else delete dd[seg.occDate]; data.doneDates = dd; delete data.done; }
+      if (data.repeat) { const dd = { ...(data.doneDates || {}) }; if (f.done) dd[occ] = true; else delete dd[occ]; data.doneDates = dd; delete data.done; }
       else data.done = f.done;
     }
-    S.put(row.id, clean(data));
+    save(clean(data));
   } else {
     const data = { ...old, kind: f.kind, title: f.title, cat: f.cat, date: f.date, allDay: f.allDay, start: f.start, end: f.end, note: f.note, repeat: f.repeat };
     if (f.kind === 'task') { if (f.repeat) { data.doneDates = f.done ? { [f.date]: true } : {}; delete data.done; } else data.done = f.done; }
-    S.put(row.id, clean(data));
+    save(clean(data));
   }
   ed.dlg.close();
 });
@@ -640,21 +678,20 @@ function newId() { return (crypto.randomUUID ? crypto.randomUUID() : 'id' + Date
 $('#ed-delete').addEventListener('click', async () => {
   const row = ed.row, seg = ed.seg;
   if (!row) return;
-  const before = { data: JSON.parse(JSON.stringify(row.data || {})), deleted: row.deleted };
+  const now = () => S.get(row.id)?.data || row.data || {};
+  let undo = () => S.put(row.id, now(), { deleted: false });
   if (row.data && row.data.repeat && !row.google) {
     const scope = await askScope('Löschen');
     if (!scope) return;
     if (scope === 'one') {
-      const data = JSON.parse(JSON.stringify(row.data));
-      data.exceptions = { ...(data.exceptions || {}), [seg.occDate]: { deleted: true } };
-      S.put(row.id, data);
-    } else S.put(row.id, row.data, { deleted: true });
-  } else {
-    S.put(row.id, row.data || {}, { deleted: true });
-  }
+      const before = now().exceptions?.[seg.occDate];
+      const withEx = (v) => { const d = JSON.parse(JSON.stringify(now())); d.exceptions = { ...(d.exceptions || {}) }; if (v) d.exceptions[seg.occDate] = v; else delete d.exceptions[seg.occDate]; return d; };
+      S.put(row.id, withEx({ deleted: true }));
+      undo = () => S.put(row.id, withEx(before));
+    } else S.put(row.id, now(), { deleted: true });
+  } else S.put(row.id, now(), { deleted: true });
   ed.dlg.close();
-  if (row.google) { toast(`„${seg.title}“ gelöscht – kommt auch beim nächsten Google-Abgleich nicht wieder`, 'Rückgängig', () => S.put(row.id, before.data, { deleted: before.deleted })); return; }
-  toast(`„${seg.title}“ gelöscht`, 'Rückgängig', () => S.put(row.id, before.data, { deleted: before.deleted }));
+  toast(`„${seg.title}“ gelöscht${row.google ? ' – kommt auch beim nächsten Google-Abgleich nicht wieder' : ''}`, 'Rückgängig', undo);
 });
 
 function askScope(action) {
@@ -686,7 +723,7 @@ function openMenu() {
   Sync.renderMenu($('#menu-sync'));
   $('#mn-export').onclick = doExport;
   $('#mn-import').onclick = () => $('#import-file').click();
-  $('#mn-state').onchange = (e) => { settings.state = e.target.value; saveSettings(); render(); };
+  $('#mn-state').onchange = (e) => { settings.state = e.target.value; saveSettings(); S.put(C.SETTINGS_ID, { ...(S.get(C.SETTINGS_ID)?.data || {}), state: settings.state }); };
   $('#mn-hidden').onchange = (e) => { settings.showHidden = e.target.checked; saveSettings(); render(); };
   $('#mn-update').onclick = async () => { const r = await navigator.serviceWorker?.getRegistration(); if (r) { await r.update(); toast(r.waiting || r.installing ? 'Update wird geladen …' : 'Die App ist aktuell.'); } else toast('Kein Service Worker aktiv.'); };
   $('#menu').showModal();
@@ -706,8 +743,8 @@ $('#import-file').addEventListener('change', async (e) => {
   if (!file) return;
   try {
     const n = S.importJson(await file.text());
-    toast(`${n} Einträge importiert.`);
     $('#menu').close();
+    toast(`${n} Einträge importiert.`);
   } catch (err) { toast('Import fehlgeschlagen: ' + err.message); }
 });
 
@@ -719,14 +756,18 @@ export function toast(msg, actionLabel, action) {
   el.className = 'toast'; el.setAttribute('role', 'status');
   el.innerHTML = `<span>${esc(msg)}</span>${actionLabel ? `<button>${esc(actionLabel)}</button>` : ''}`;
   if (actionLabel) el.querySelector('button').onclick = () => { action(); el.remove(); };
-  document.body.appendChild(el);
+  // In einem offenen Dialog muss die Meldung im Dialog liegen, sonst verdeckt er sie
+  ($$('dialog').filter((d) => d.open).pop() || document.body).appendChild(el);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.remove(), actionLabel ? 6000 : 3500);
 }
 
 // ───────────── Start ─────────────
 S.load();
-S.on((type, detail) => { if (type === 'change') render(); else if (type === 'error') toast(detail); });
+/** Das Bundesland gilt für alle Geräte und den Claude-Connector */
+function applyShared() { if (S.get(C.SETTINGS_ID)) settings.state = C.stateOf(S.all()); }
+applyShared();
+S.on((type, detail) => { if (type === 'change') { applyShared(); render(); } else if (type === 'error') toast(detail); });
 desk.addEventListener('change', () => { jumpToNow = true; render(); });
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { hiddenSince = Date.now(); return; }

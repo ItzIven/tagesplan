@@ -6,7 +6,7 @@
 
 export const TZ = 'Europe/Berlin';
 export const DEFAULT_STATE = 'MV';
-export const CORE_VERSION = 4;
+export const CORE_VERSION = 5;
 
 // ───────────────────────── Datum & Zeit ─────────────────────────
 
@@ -493,6 +493,45 @@ export function applyDone(row, taskId, date, done) {
     data.done = !!done;
   }
   return data;
+}
+
+// ───────────────────────── Zusammenführen & Einstellungen ─────────────────────────
+
+/** Vergleich unabhängig von der Reihenfolge der Schlüssel (die Datenbank sortiert sie um) */
+export function same(a, b) { return canon(a) === canon(b); }
+function canon(v) {
+  if (v === null || v === undefined) return 'null';
+  if (Array.isArray(v)) return `[${v.map(canon).join()}]`;
+  if (typeof v === 'object') return `{${Object.keys(v).filter((k) => v[k] !== undefined).sort().map((k) => JSON.stringify(k) + ':' + canon(v[k])).join()}}`;
+  return JSON.stringify(v);
+}
+
+const MAP_FIELDS = ['exceptions', 'doneDates']; // werden Tag für Tag zusammengeführt
+/**
+ * Feldweise zusammenführen: Was seit base lokal geändert wurde, gilt; alles andere kommt vom anderen Stand.
+ * Wurde dasselbe Feld auf beiden Seiten geändert, gewinnt local.
+ */
+export function mergeData(base, local, remote) {
+  const b = base || {}, l = local || {}, r = remote || {}, out = {};
+  for (const k of new Set([...Object.keys(l), ...Object.keys(r)])) {
+    let v;
+    if (MAP_FIELDS.includes(k)) v = !(k in l) && k in b ? undefined : pick3(b[k] || {}, l[k] || {}, r[k] || {});
+    else v = same(l[k], b[k]) ? r[k] : l[k];
+    if (v !== undefined) out[k] = v;
+  }
+  return structuredCloneSafe(out);
+}
+function pick3(b, l, r) {
+  const out = {};
+  for (const k of new Set([...Object.keys(l), ...Object.keys(r)])) { const v = same(l[k], b[k]) ? r[k] : l[k]; if (v !== undefined) out[k] = v; }
+  return out;
+}
+
+/** Gemeinsame Einstellungen (Bundesland) liegen als Zeile ohne kind in derselben Tabelle und gelten für App und Connector */
+export const SETTINGS_ID = '_settings';
+export function stateOf(rows) {
+  const r = rows.find((x) => x.id === SETTINGS_ID && !x.deleted);
+  return r && STATES[r.data?.state] ? r.data.state : DEFAULT_STATE;
 }
 
 function structuredCloneSafe(o) { return JSON.parse(JSON.stringify(o)); }

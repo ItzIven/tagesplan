@@ -29,3 +29,8 @@ cd web && python3 -m http.server 8765
 - Auslöser: Push von Google (`gcal-webhook`), alle 5 Minuten `pg_cron`, beim Öffnen der App. Nachts Vollabgleich (1 Monat zurück bis 12 Monate voraus).
 - Ein Abruf wird erst übernommen, wenn alle Seiten da sind; Termine und neuer `syncToken` werden zusammen gespeichert.
 - Fehlt beim Vollabgleich ein künftiger Termin, wird er einzeln bei Google nachgesehen, bevor er verschwindet.
+
+## Gleichzeitige Änderungen
+
+Änderungen von zwei Geräten werden feldweise zusammengeführt, Häkchen und Ausnahmen von Serien Tag für Tag.
+Wurde dasselbe Feld auf beiden geändert, gewinnt die Änderung, die zuletzt hochgeladen wird.

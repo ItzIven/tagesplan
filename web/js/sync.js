@@ -19,6 +19,7 @@ let channel = null;
 let pushTimer = null;
 let pushing = false;
 let pulling = null;
+let epoch = 0;
 let state = { phase: 'local', error: null, lastOk: null, online: navigator.onLine, google: null };
 let retryDelay = 2000;
 
@@ -52,7 +53,11 @@ export async function init(hooks) {
   await onUser(data.session ? data.session.user : null);
 }
 
+/** Laufende Abrufe des bisherigen Kontos entwerten */
+function newEpoch() { epoch++; pulling = null; pushing = false; clearTimeout(pushTimer); }
+
 async function onUser(u) {
+  newEpoch();
   user = u;
   if (channel) { sb.removeChannel(channel); channel = null; }
   state.google = null;
@@ -71,14 +76,15 @@ async function onUser(u) {
 }
 
 function subscribe() {
+  const ep = epoch;
   channel = sb.channel('tp-entries-' + user.id)
     .on('postgres_changes', { event: '*', schema: 'public', table: TABLE, filter: `user_id=eq.${user.id}` }, (payload) => {
       const r = payload.new;
-      if (r && r.id) S.applyRemote([r]);
+      if (ep === epoch && r && r.id) S.applyRemote([r]);
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'tagesplan_google_status', filter: `user_id=eq.${user.id}` }, (payload) => {
       const g = payload.new;
-      if (g && g.user_id) { state.google = { last_success: g.last_success, last_error: g.last_error }; ui.renderStatus(); }
+      if (ep === epoch && g && g.user_id) { state.google = { last_success: g.last_success, last_error: g.last_error }; ui.renderStatus(); }
     })
     .on('system', {}, (p) => {
       // Erst ab hier kommen Datenbank-Meldungen wirklich an (später als SUBSCRIBED) → Lücke davor schließen
@@ -91,11 +97,11 @@ function subscribe() {
     });
 }
 
-/** Alles Anstehende erledigen: hochladen, dann nachladen */
+/** Alles Anstehende erledigen: nachladen, dann hochladen */
 export async function kick() {
   if (!user) return;
+  await pull(); // erst holen, damit Offline-Änderungen auf dem neuesten Stand aufsetzen
   await push();
-  await pull();
   google();
 }
 
@@ -104,8 +110,9 @@ const GOOGLE_EVERY_MS = 60 * 1000; // der Server drosselt zusätzlich selbst
 let googleTriedAt = 0;
 
 async function loadGoogleStatus() {
+  const ep = epoch;
   const { data, error } = await sb.from('tagesplan_google_status').select('last_success,last_error').maybeSingle();
-  if (!error) { state.google = data || {}; ui.renderStatus(); }
+  if (!error && ep === epoch) { state.google = data; ui.renderStatus(); } // keine Zeile: Google ist für dieses Konto nicht eingerichtet
 }
 
 async function google() {
@@ -115,7 +122,8 @@ async function google() {
     await loadGoogleStatus();
     if (Date.now() - googleTriedAt < GOOGLE_EVERY_MS) return;
     googleTriedAt = Date.now();
-    await sb.functions.invoke('gcal-sync', { body: { action: 'inc' } });
+    const { error } = await sb.functions.invoke('gcal-sync', { body: { action: 'inc' } });
+    if (error && error.context && error.context.status === 403 && user && user.id === uid) googleTriedAt = Infinity; // nicht das Google-Konto
     if (user && user.id === uid) { await loadGoogleStatus(); await pull(); }
   } catch (e) { console.warn('Google-Abgleich', e); }
 }
@@ -128,16 +136,18 @@ async function pullAgain() { if (pulling) await pulling; await pull(); }
 async function pull() {
   if (!user || !navigator.onLine) return;
   if (pulling) return pulling;
-  pulling = (async () => {
+  const ep = epoch; // wechselt beim Ab- oder Ummelden: dann darf nichts mehr geschrieben werden
+  const run = (async () => {
     try {
       const last = S.getMeta('lastPulled');
       const since = last ? new Date(new Date(last).getTime() - OVERLAP_MS).toISOString() : null;
       let maxTs = last || null;
       let from = 0;
       for (;;) {
-        let q = sb.from(TABLE).select('id,data,google,deleted,updated_at').order('updated_at', { ascending: true }).order('id', { ascending: true }).range(from, from + PAGE - 1);
+        let q = sb.from(TABLE).select('id,data,google,deleted,updated_at').eq('user_id', user.id).order('updated_at', { ascending: true }).order('id', { ascending: true }).range(from, from + PAGE - 1);
         if (since) q = q.gt('updated_at', since);
         const { data, error } = await q;
+        if (ep !== epoch) return;
         if (error) throw error;
         if (data.length) {
           S.applyRemote(data);
@@ -149,37 +159,62 @@ async function pull() {
       }
       if (maxTs) S.setMeta('lastPulled', maxTs);
       ok();
-    } catch (e) { fail(e); } finally { pulling = null; }
+    } catch (e) { if (ep === epoch) fail(e); } finally { if (pulling === run) pulling = null; }
   })();
-  return pulling;
+  pulling = run;
+  return run;
 }
 
 function schedulePush() { clearTimeout(pushTimer); pushTimer = setTimeout(push, 300); }
 
+/** Neue Zeilen gesammelt anlegen */
+async function pushNew(batch, uid, ep) {
+  const payload = batch.map((r) => ({ user_id: uid, id: r.id, data: r.data || {}, deleted: !!r.deleted }));
+  const { data, error } = await sb.from(TABLE).upsert(payload, { onConflict: 'user_id,id' }).select('id,updated_at');
+  if (ep !== epoch) return;
+  if (error) throw error;
+  const ts = new Map((data || []).map((d) => [d.id, d.updated_at]));
+  for (const r of batch) S.markClean(r.id, r.localTs, ts.get(r.id), { data: r.data, deleted: r.deleted });
+}
+
+/** Bekannte Zeile nur ändern, wenn der Server noch den Stand hat, auf dem die Änderung beruht; sonst erst zusammenführen */
+async function pushKnown(r, uid, ep) {
+  const { data, error } = await sb.from(TABLE).update({ data: r.data || {}, deleted: !!r.deleted }).eq('user_id', uid).eq('id', r.id).eq('updated_at', r.updated_at).select('id,updated_at');
+  if (ep !== epoch) return;
+  if (error) throw error;
+  if (data.length) { S.markClean(r.id, r.localTs, data[0].updated_at, { data: r.data, deleted: r.deleted }); return; }
+  const cur = await sb.from(TABLE).select('id,data,google,deleted,updated_at').eq('user_id', uid).eq('id', r.id).maybeSingle();
+  if (ep !== epoch) return;
+  if (cur.error) throw cur.error;
+  if (cur.data) S.applyRemote([cur.data]); // bleibt „dirty“, wenn danach noch etwas hochzuladen ist
+  else await pushNew([r], uid, ep);
+}
+
 async function push() {
   if (!user || pushing || !navigator.onLine) return;
-  const dirty = S.dirtyRows();
+  // Kopien: der Speicher kann sich während des Hochladens weiter ändern
+  const dirty = S.dirtyRows().map((r) => ({ ...r }));
   if (!dirty.length) return;
   pushing = true;
+  const ep = epoch, uid = user.id;
+  let good = false;
   try {
-    for (let i = 0; i < dirty.length; i += 200) {
-      const batch = dirty.slice(i, i + 200);
-      const payload = batch.map((r) => ({ user_id: user.id, id: r.id, data: r.data || {}, deleted: !!r.deleted }));
-      const { data, error } = await sb.from(TABLE).upsert(payload, { onConflict: 'user_id,id' }).select('id,updated_at');
-      if (error) throw error;
-      const ts = new Map((data || []).map((d) => [d.id, d.updated_at]));
-      for (const r of batch) S.markClean(r.id, r.localTs, ts.get(r.id));
-    }
+    const fresh = dirty.filter((r) => !r.updated_at), known = dirty.filter((r) => r.updated_at);
+    for (let i = 0; i < fresh.length && ep === epoch; i += 200) await pushNew(fresh.slice(i, i + 200), uid, ep);
+    for (let i = 0; i < known.length && ep === epoch; i += 10) await Promise.all(known.slice(i, i + 10).map((r) => pushKnown(r, uid, ep)));
+    if (ep !== epoch) return;
     retryDelay = 2000;
+    good = true;
     ok();
   } catch (e) {
+    if (ep !== epoch) return;
     fail(e);
     setTimeout(push, retryDelay);
     retryDelay = Math.min(retryDelay * 2, 60000);
   } finally {
-    pushing = false;
+    if (ep === epoch) pushing = false;
   }
-  if (S.dirtyRows().length && navigator.onLine && retryDelay === 2000) schedulePush();
+  if (good && S.dirtyRows().length && navigator.onLine) schedulePush();
 }
 
 function ok() { state.phase = 'ok'; state.error = null; state.lastOk = new Date().toISOString(); ui.renderStatus(); }
@@ -202,12 +237,13 @@ export function statusHtml() {
   return parts.join('');
 }
 
+const ago = (ms) => { const m = Math.round(ms / 60000); return m < 120 ? `${m} Min.` : m < 2880 ? `${Math.round(m / 60)} Std.` : `${Math.round(m / 1440)} Tagen`; };
 function googleHtml(g) {
   if (!g) return '';
   if (!g.last_success) return `<span class="warn">Google: noch kein Abgleich${g.last_error ? ' – ' + esc(g.last_error) : ''}</span>`;
   const age = Date.now() - new Date(g.last_success).getTime();
   if (age > 30 * 60 * 1000) {
-    return `<span class="err">⚠ Google: letzter Abgleich ${hm(g.last_success)} (vor ${Math.round(age / 60000)} Min.)${g.last_error ? ' – Grund: ' + esc(g.last_error) : ' – Grund unbekannt (Server-Abgleich läuft nicht)'}</span>`;
+    return `<span class="err">⚠ Google: letzter Abgleich ${hm(g.last_success)} (vor ${ago(age)})${g.last_error ? ' – Grund: ' + esc(g.last_error) : ' – Grund unbekannt (Server-Abgleich läuft nicht)'}</span>`;
   }
   return `<span${g.last_error ? ` class="warn" title="${esc(g.last_error)}"` : ''}>Google: zuletzt abgeglichen um ${hm(g.last_success)}${g.last_error ? ' (letzter Versuch fehlgeschlagen)' : ''}</span>`;
 }
@@ -220,10 +256,12 @@ export function renderMenu(el) {
     el.querySelector('#sy-now').onclick = async () => { await kick(); ui.toast(state.phase === 'error' ? 'Sync-Fehler: ' + state.error : 'Synchronisiert.'); };
     el.querySelector('#sy-out').onclick = async () => {
       if (S.dirtyRows().length && !confirm('Es gibt noch nicht hochgeladene Änderungen. Trotzdem abmelden?')) return;
+      newEpoch();
       await sb.auth.signOut({ scope: 'local' });
+      await onUser(null);
       S.clearAll();
-      ui.toast('Abgemeldet. Lokale Daten dieses Kontos wurden entfernt.');
       el.closest('dialog')?.close();
+      ui.toast('Abgemeldet. Lokale Daten dieses Kontos wurden entfernt.');
     };
     return;
   }
@@ -239,7 +277,7 @@ export function renderMenu(el) {
     e.preventDefault(); err.textContent = '';
     const { error } = await sb.auth.signInWithPassword(creds());
     if (error) { err.textContent = error.message === 'Invalid login credentials' ? 'E-Mail oder Passwort falsch.' : error.message; return; }
-    ui.toast('Angemeldet.'); el.closest('dialog')?.close();
+    el.closest('dialog')?.close(); ui.toast('Angemeldet.');
   };
   el.querySelector('#sy-signup').onclick = async () => {
     err.textContent = '';
@@ -248,6 +286,6 @@ export function renderMenu(el) {
     const { data, error } = await sb.auth.signUp({ ...c, options: { emailRedirectTo: location.origin + location.pathname } });
     if (error) { err.textContent = /not allowed|disabled/i.test(error.message) ? 'Neuanmeldung ist abgeschaltet.' : error.message; return; }
     if (!data.session) err.textContent = 'Fast geschafft: Bitte den Link in der Bestätigungs-E-Mail öffnen und dich dann hier anmelden.';
-    else { ui.toast('Konto angelegt und angemeldet.'); el.closest('dialog')?.close(); }
+    else { el.closest('dialog')?.close(); ui.toast('Konto angelegt und angemeldet.'); }
   };
 }
