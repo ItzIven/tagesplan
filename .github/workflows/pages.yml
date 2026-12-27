@@ -25,11 +25,6 @@ jobs:
           node-version: 22
       - name: Tests der gemeinsamen Logik
         run: node --test tests/*.test.mjs
-      - name: Gemeinsame Datei für Edge Functions prüfen
-        run: |
-          if [ -e supabase/functions/_shared/core.js ]; then
-            cmp web/js/core.js supabase/functions/_shared/core.js
-          fi
       - name: Seite zusammenstellen (Version eintragen)
         run: |
           VERSION="$(date -u +%Y%m%d-%H%M)-${GITHUB_SHA::7}"

@@ -6,8 +6,8 @@
 import * as S from './store.js';
 import * as C from './core.js';
 
-export const SUPABASE_URL = 'https://qyyktaxlwqwkqzcxjwhr.supabase.co';
-export const SUPABASE_KEY = 'sb_publishable_XuTVWo8JMTRHe6vIGw56pQ_umqX81ML';
+import { AUTH_STORAGE_KEY, SUPABASE_KEY, SUPABASE_URL } from './config.js';
+
 const TABLE = 'tagesplan_entries';
 const OVERLAP_MS = 10 * 1000;
 const PAGE = 1000;
@@ -32,7 +32,7 @@ export async function init(hooks) {
   ui = { ...ui, ...hooks };
   if (!window.supabase || !window.supabase.createClient) { state.phase = 'local'; state.error = 'Sync-Bibliothek nicht geladen'; ui.renderStatus(); return; }
   sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'tp.auth' },
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: AUTH_STORAGE_KEY },
     realtime: { params: { eventsPerSecond: 20 } },
   });
   S.on((type, detail) => { if (type === 'change' && detail && detail.local) schedulePush(); });
@@ -41,6 +41,7 @@ export async function init(hooks) {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') kick(); });
   addEventListener('pageshow', (e) => { if (e.persisted) kick(); });
   setInterval(() => { if (document.visibilityState === 'visible') kick(); }, 5 * 60 * 1000);
+  setInterval(() => ui.renderStatus(), 60 * 1000); // damit die 30-Minuten-Warnung auch ohne neue Daten erscheint
 
   sb.auth.onAuthStateChange((event, session) => {
     const u = session ? session.user : null;
@@ -54,6 +55,8 @@ export async function init(hooks) {
 async function onUser(u) {
   user = u;
   if (channel) { sb.removeChannel(channel); channel = null; }
+  state.google = null;
+  googleTriedAt = 0;
   if (!u) { state.phase = 'local'; ui.renderStatus(); return; }
   const owner = S.getMeta('owner');
   if (owner && owner !== u.id) {
@@ -73,9 +76,17 @@ function subscribe() {
       const r = payload.new;
       if (r && r.id) S.applyRemote([r]);
     })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'tagesplan_google_status', filter: `user_id=eq.${user.id}` }, (payload) => {
+      const g = payload.new;
+      if (g && g.user_id) { state.google = { last_success: g.last_success, last_error: g.last_error }; ui.renderStatus(); }
+    })
+    .on('system', {}, (p) => {
+      // Erst ab hier kommen Datenbank-Meldungen wirklich an (später als SUBSCRIBED) → Lücke davor schließen
+      if (p && p.extension === 'postgres_changes' && p.status === 'ok') pullAgain();
+    })
     .subscribe((status) => {
       state.realtime = status;
-      if (status === 'SUBSCRIBED') pull(); // Lücke seit Verbindungsabbruch schließen
+      if (status === 'SUBSCRIBED') pullAgain(); // Lücke seit Verbindungsabbruch schließen
       ui.renderStatus();
     });
 }
@@ -85,12 +96,34 @@ export async function kick() {
   if (!user) return;
   await push();
   await pull();
-  if (hooksAfterKick) hooksAfterKick();
+  google();
 }
-let hooksAfterKick = null;
-export function afterKick(fn) { hooksAfterKick = fn; }
+
+// ───────── Google-Status und Auslöser beim Öffnen ─────────
+const GOOGLE_EVERY_MS = 60 * 1000; // der Server drosselt zusätzlich selbst
+let googleTriedAt = 0;
+
+async function loadGoogleStatus() {
+  const { data, error } = await sb.from('tagesplan_google_status').select('last_success,last_error').maybeSingle();
+  if (!error) { state.google = data || {}; ui.renderStatus(); }
+}
+
+async function google() {
+  if (!user || !navigator.onLine) return;
+  const uid = user.id;
+  try {
+    await loadGoogleStatus();
+    if (Date.now() - googleTriedAt < GOOGLE_EVERY_MS) return;
+    googleTriedAt = Date.now();
+    await sb.functions.invoke('gcal-sync', { body: { action: 'inc' } });
+    if (user && user.id === uid) { await loadGoogleStatus(); await pull(); }
+  } catch (e) { console.warn('Google-Abgleich', e); }
+}
 
 export function pullNow() { return pull(); }
+
+/** Garantiert ein Nachladen, das nach diesem Aufruf beginnt (ein laufendes könnte die neueste Änderung verpassen) */
+async function pullAgain() { if (pulling) await pulling; await pull(); }
 
 async function pull() {
   if (!user || !navigator.onLine) return;
@@ -158,8 +191,6 @@ function fail(e) {
   ui.renderStatus();
 }
 
-export function setGoogleStatus(g) { state.google = g; ui.renderStatus(); }
-
 export function statusHtml() {
   const parts = [];
   if (!user) parts.push('<span>Nur auf diesem Gerät gespeichert · <button data-action="menu-login">Anmelden für Sync</button></span>');
@@ -178,7 +209,7 @@ function googleHtml(g) {
   if (age > 30 * 60 * 1000) {
     return `<span class="err">⚠ Google: letzter Abgleich ${hm(g.last_success)} (vor ${Math.round(age / 60000)} Min.)${g.last_error ? ' – Grund: ' + esc(g.last_error) : ' – Grund unbekannt (Server-Abgleich läuft nicht)'}</span>`;
   }
-  return `<span>Google: zuletzt abgeglichen um ${hm(g.last_success)}</span>`;
+  return `<span${g.last_error ? ` class="warn" title="${esc(g.last_error)}"` : ''}>Google: zuletzt abgeglichen um ${hm(g.last_success)}${g.last_error ? ' (letzter Versuch fehlgeschlagen)' : ''}</span>`;
 }
 
 export function renderMenu(el) {

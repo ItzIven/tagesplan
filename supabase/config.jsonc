@@ -1,0 +1,30 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  // Nur für den lokalen Teststand (supabase start). Das echte Projekt wird im Dashboard eingestellt.
+  "project_id": "tagesplan",
+  "api": { "enabled": true, "port": 54321, "schemas": ["public"], "auto_expose_new_tables": false },
+  "db": { "port": 54322, "major_version": 17, "seed": { "enabled": false } },
+  "realtime": { "enabled": true },
+  "studio": { "enabled": false },
+  "storage": { "enabled": false },
+  "analytics": { "enabled": false },
+  "auth": {
+    "enabled": true,
+    "site_url": "http://127.0.0.1:8765/tagesplan/",
+    "additional_redirect_urls": ["http://127.0.0.1:8765/tagesplan/**"],
+    "jwt_expiry": 3600,
+    "enable_signup": true,
+    "email": { "enabled": true, "enable_confirmations": false },
+    "oauth_server": {
+      "enabled": true,
+      "authorization_url_path": "/oauth.html",
+      "allow_dynamic_registration": true
+    }
+  },
+  "edge_runtime": { "enabled": true, "policy": "per_worker", "deno_version": 2 },
+  "functions": {
+    "gcal-sync": { "verify_jwt": false, "entrypoint": "./functions/gcal-sync/index.js" },
+    "gcal-webhook": { "verify_jwt": false, "entrypoint": "./functions/gcal-webhook/index.js" },
+    "tagesplan-mcp": { "verify_jwt": false, "import_map": "./functions/tagesplan-mcp/deno.json" }
+  }
+}

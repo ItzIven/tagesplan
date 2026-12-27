@@ -118,3 +118,25 @@ test('Kategorie raten und Doppelte', () => {
   assert.equal(C.detectDuplicate(g('11:00', '12:00'), own).match, null);
   assert.equal(C.detectDuplicate(g('09:00', '10:00', 'Friseur'), own).match, null);
 });
+
+test('Tag für den Connector', () => {
+  const rows = [
+    row('w', { kind: 'block', title: 'Arbeit', cat: 'arbeit', date: '2026-07-01', start: '08:00', end: '16:00', note: 'geheim' }),
+    row('n', { kind: 'block', title: 'Nacht', cat: 'privat', date: '2026-07-01', start: '22:00', end: '02:00' }),
+    row('t', { kind: 'task', title: 'Mails', cat: 'arbeit', date: '2026-06-01', repeat: { freq: 'daily' }, exceptions: { '2026-06-30': { date: '2026-07-01' } } }),
+  ];
+  const d = C.publicDay(rows, '2026-07-01');
+  assert.equal(d.blocks[0].start, '2026-07-01T08:00:00+02:00');
+  assert.equal(d.blocks[1].end, '2026-07-02T02:00:00+02:00');
+  assert.ok(!JSON.stringify(d).includes('geheim'));
+  // verschobener und regulärer Termin am selben Tag haben verschiedene IDs
+  assert.deepEqual(d.blocks[0].tasks.map((t) => t.id).sort(), ['t', 't@2026-06-30']);
+  assert.equal(C.findTask(rows, '2026-07-01', 't@2026-06-30').occDate, '2026-06-30');
+  assert.deepEqual(C.publicDay([], '2026-07-02').blocks, []);
+});
+
+test('Google-Termin ohne Dauer bleibt ohne Dauer', () => {
+  const g = { id: 'g', data: {}, deleted: false, google: C.googleEventToObj({ id: 'e', summary: 'Punkt', start: { dateTime: '2026-07-01T10:00:00+02:00' }, end: { dateTime: '2026-07-01T10:00:00+02:00' } }, 'c') };
+  assert.equal(C.buildDay([g], '2026-07-01').blocks[0].endMin, 600);
+  assert.equal(C.buildDay([g], '2026-07-02').blocks.length, 0);
+});
