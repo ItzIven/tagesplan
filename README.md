@@ -2,7 +2,7 @@
 
 Web-App zur Tagesstruktur: Arbeit, Sport, Freizeit und Aufgaben auf einen Blick.
 Läuft als installierbare PWA auf iPhone und Mac (GitHub Pages), synchronisiert über Supabase
-und übernimmt laufend Termine aus Google Kalender.
+und übernimmt laufend Termine aus dem iCloud-Kalender. Regeln: [PRODUCT.md](PRODUCT.md), [DESIGN.md](DESIGN.md), [SECURITY.md](SECURITY.md).
 
 ## Aufbau
 
@@ -11,9 +11,9 @@ und übernimmt laufend Termine aus Google Kalender.
 | `web/` | Die App (HTML/CSS/JS ohne Build-Schritt, Service Worker, Manifest, Icons, Schrift und supabase-js lokal) |
 | `supabase/functions/_shared/core.js` | Gemeinsame Logik für App **und** Edge Functions (`web/js/core.js` ist ein Link darauf): Feiertage, Wiederholungen, Aufgaben→Blöcke, `buildDay`, `applyDone` |
 | `supabase/migrations/` | Datenbank-Migrationen |
-| `supabase/functions/` | Edge Functions (`gcal-sync`, `gcal-webhook`, `tagesplan-mcp`) |
-| `docs/EINRICHTUNG.md` | Einrichtung Schritt für Schritt (Pages, Supabase, Google, Claude) |
-| `tests/` | Tests der gemeinsamen Logik (`node --test tests/*.test.mjs`) |
+| `supabase/functions/` | Edge Functions (`gcal-sync` = iCloud-Abgleich, `tagesplan-mcp`) |
+| `docs/EINRICHTUNG.md` | Einrichtung Schritt für Schritt (Pages, Supabase, iCloud, Claude) |
+| `tests/` | Tests der gemeinsamen Logik und des iCloud-Abgleichs (`node --test tests/*.test.mjs`) |
 | `.github/workflows/pages.yml` | Tests + Deploy auf GitHub Pages bei jedem Push |
 
 ## Lokal starten
@@ -23,12 +23,14 @@ cd web && python3 -m http.server 8765
 # http://localhost:8765
 ```
 
-## Google-Abgleich in Kürze
+## iCloud-Abgleich in Kürze
 
-- Nur Google → Tagesplan (Scope `calendar.readonly`). Google-Daten stehen in der Spalte `google`, eigene Angaben in `data`; keine Seite überschreibt die andere.
-- Auslöser: Push von Google (`gcal-webhook`), alle 5 Minuten `pg_cron`, beim Öffnen der App. Nachts Vollabgleich (1 Monat zurück bis 12 Monate voraus).
-- Ein Abruf wird erst übernommen, wenn alle Seiten da sind; Termine und neuer `syncToken` werden zusammen gespeichert.
-- Fehlt beim Vollabgleich ein künftiger Termin, wird er einzeln bei Google nachgesehen, bevor er verschwindet.
+- Nur iCloud → Tagesplan, per CalDAV und nur lesend. Kalenderdaten stehen in der Spalte `google` (Name aus der ersten Fassung), eigene Angaben in `data`; keine Seite überschreibt die andere.
+- Auslöser: alle 5 Minuten `pg_cron` und beim Öffnen der App. iCloud hat für eigene Programme keine Push-Nachrichten. Unveränderte Kalender (gleiches `ctag`) werden nicht neu geladen. Nachts Vollabgleich (1 Monat zurück bis 12 Monate voraus).
+- `_shared/caldav.js` liest, `_shared/ics.js` löst Serien und Ausnahmen auf, `_shared/calsync.js` speichert.
+- Ein Abruf wird erst übernommen, wenn alle Antworten vollständig da sind. Fehlt ein künftiger Termin, wird er einzeln nachgesehen, bevor er verschwindet.
+- Nach abgelehnter Anmeldung pausiert der Abgleich 30 Minuten.
+- Nicht dabei: Erinnerungen (gehen nicht über CalDAV) und abonnierte Kalender.
 
 ## Gleichzeitige Änderungen
 

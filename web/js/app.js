@@ -112,7 +112,7 @@ function renderGrid(days, effs) {
   let allday = `<div class="allday" style="--days:${days.length}"><div class="corner">ganzt.</div>`;
   for (const m of models) {
     allday += `<div class="cell" data-date="${m.date}">`;
-    for (const b of m.allDayBlocks) allday += `<div class="chip ${b.cat}" data-k="${reg(b)}" data-open="block" title="${esc(b.title)}">${b.source === 'google' ? '<span class="gicon">G </span>' : ''}${esc(b.title)}</div>`;
+    for (const b of m.allDayBlocks) allday += `<div class="chip ${b.cat}" data-k="${reg(b)}" data-open="block" title="${esc(b.title)}">${b.source === 'google' ? '<span class="gicon">☁ </span>' : ''}${esc(b.title)}</div>`;
     for (const t of m.looseTasks.filter((t) => t.startMin == null || t.allDay)) allday += taskChip(t);
     allday += '</div>';
   }
@@ -148,7 +148,7 @@ function blockHtml(b, single) {
   const { col, cols } = b.layout || { col: 0, cols: 1 };
   const style = `top:calc(${b.startMin / 60} * var(--hh));height:calc(${Math.max(b.endMin - b.startMin, 20) / 60} * var(--hh) - 2px);left:calc(${col} / ${cols} * 100% + 2px);width:calc(100% / ${cols} - 4px)`;
   const cls = `block ${b.cat}${b.overlap ? ' overlap' : ''}`;
-  const g = b.source === 'google' ? '<span class="gicon" title="Aus Google Kalender">G </span>' : '';
+  const g = b.source === 'google' ? '<span class="gicon" title="Aus iCloud-Kalender">☁ </span>' : '';
   const label = `${b.title}, ${fmtTimeRange(b)}${b.tasks.length ? `, ${b.tasks.length} Aufgaben` : ''}`;
   const ovIcon = b.overlap ? `<span class="ovi" title="Überschneidung mit ${esc(b.overlapWith.join(', '))}">⚠</span>` : '';
   if (heightPx < 30) {
@@ -389,7 +389,7 @@ function openDetails(seg) {
   const tasks = seg.tasks || [];
   let html = `<div class="muted">${esc(fmtDateLong(seg.segDate || seg.date))} · ${esc(fmtTimeRange(seg))} · <b style="color:var(--${seg.cat})">${seg.cat === 'arbeit' ? 'Arbeit' : 'Privat'}</b>${seg.recurring ? ' · wiederkehrend' : ''}</div>`;
   if (seg.overlap) html += `<div class="notice" style="border-color:var(--overlap);color:var(--overlap)">⚠ Überschneidet sich mit: ${esc(seg.overlapWith.join(', '))}</div>`;
-  if (seg.source === 'google') html += `<div class="notice google">Aus Google Kalender.${seg.link ? ` <a href="${esc(seg.link)}" target="_blank" rel="noopener">In Google öffnen</a>` : ''}</div>`;
+  if (seg.source === 'google') html += `<div class="notice google">Aus dem iCloud-Kalender.</div>`;
   if (seg.description) html += `<div class="notice" style="white-space:pre-wrap">${esc(seg.description)}</div>`;
   if (seg.note) html += `<div class="notice" style="white-space:pre-wrap">${esc(seg.note)}</div>`;
   html += `<h4 style="margin:4px 0 0;font-size:13px;color:var(--muted)">Aufgaben</h4>`;
@@ -424,8 +424,7 @@ function openDupHint(seg) {
   detailSegs = new Map([[reg(seg), seg]]);
   $('#dt-title').textContent = 'Doppelter Termin?';
   $('#dt-body').innerHTML = `<div style="line-height:1.5">${esc(seg.title)}</div>
-    <div class="muted">Der Google-Termin ist deshalb nicht zusätzlich eingetragen. Der Hinweis verschwindet, wenn die Zeiten gleich sind, sich nicht mehr überschneiden oder du ihn abhakst.</div>
-    ${seg.link ? `<div class="notice google"><a href="${esc(seg.link)}" target="_blank" rel="noopener">Termin in Google öffnen</a></div>` : ''}
+    <div class="muted">Der iCloud-Termin ist deshalb nicht zusätzlich eingetragen. Der Hinweis verschwindet, wenn die Zeiten gleich sind, sich nicht mehr überschneiden oder du ihn abhakst.</div>
     <ul class="tasks todaylist" style="margin:0">${taskLi({ ...seg, title: 'Erledigt', start: null })}</ul>`;
   $('#dt-body [data-open]').removeAttribute('data-open');
   $('#dt-foot').classList.add('hidden');
@@ -529,7 +528,7 @@ function openEditor(seg) {
   ed.cat = seg.cat;
   const r = google ? null : d.repeat;
   ed.wdays = r && r.weekdays ? r.weekdays.slice() : [];
-  $('#ed-title').textContent = google ? 'Google-Termin' : (seg.kind === 'task' ? 'Aufgabe bearbeiten' : 'Block bearbeiten');
+  $('#ed-title').textContent = google ? 'iCloud-Termin' : (seg.kind === 'task' ? 'Aufgabe bearbeiten' : 'Block bearbeiten');
   $('#ed-name').value = seg.title;
   $('#ed-date').value = seg.date;
   $('#ed-allday').checked = !!seg.allDay;
@@ -543,7 +542,7 @@ function openEditor(seg) {
   $('#ed-done').checked = !!seg.done;
   if (google) {
     const g = $('#ed-google');
-    g.innerHTML = `Dieser Termin kommt aus Google Kalender. <b>Titel und Zeiten bitte in Google ändern.</b>${seg.link ? ` <a href="${esc(seg.link)}" target="_blank" rel="noopener">Termin in Google öffnen</a>` : ''}${seg.description ? `<div class="muted" style="margin-top:6px;white-space:pre-wrap">${esc(seg.description)}</div>` : ''}<div class="muted" style="margin-top:6px">Hier änderbar: Privat/Arbeit, eigene Notiz, ausblenden.</div>`;
+    g.innerHTML = `Dieser Termin kommt aus dem iCloud-Kalender. <b>Titel und Zeiten bitte in der Kalender-App ändern.</b>${seg.description ? `<div class="muted" style="margin-top:6px;white-space:pre-wrap">${esc(seg.description)}</div>` : ''}<div class="muted" style="margin-top:6px">Hier änderbar: Privat/Arbeit, eigene Notiz, ausblenden.</div>`;
     g.classList.remove('hidden');
     $('#ed-hidden-wrap').classList.remove('hidden');
     $('#ed-hidden').checked = !!d.hidden;
@@ -605,7 +604,7 @@ ed.form.addEventListener('submit', async (e) => {
     if (!data.hidden) delete data.hidden;
     save(data);
     ed.dlg.close();
-    if ($('#ed-hidden').checked) toast('Ausgeblendet. Wieder einblenden: Menü → „Ausgeblendete Google-Termine zeigen“.');
+    if ($('#ed-hidden').checked) toast('Ausgeblendet. Wieder einblenden: Menü → „Ausgeblendete iCloud-Termine zeigen“.');
     return;
   }
   const inSeries = row && row.data.repeat && f.repeat && f.date === ed.seg.date;
@@ -691,7 +690,7 @@ $('#ed-delete').addEventListener('click', async () => {
     } else S.put(row.id, now(), { deleted: true });
   } else S.put(row.id, now(), { deleted: true });
   ed.dlg.close();
-  toast(`„${seg.title}“ gelöscht${row.google ? ' – kommt auch beim nächsten Google-Abgleich nicht wieder' : ''}`, 'Rückgängig', undo);
+  toast(`„${seg.title}“ gelöscht${row.google ? ' – kommt auch beim nächsten iCloud-Abgleich nicht wieder' : ''}`, 'Rückgängig', undo);
 });
 
 function askScope(action) {
@@ -717,7 +716,7 @@ function openMenu() {
       <div class="menu-list"><button class="btn" id="mn-export">Export als JSON-Datei</button><button class="btn" id="mn-import">Import aus JSON-Datei</button></div></section>
     <section><h4 style="margin:0 0 8px;font-size:13px;color:var(--muted)">Anzeige</h4>
       <label class="f">Bundesland für Feiertage <select id="mn-state">${Object.entries(C.STATES).map(([k, v]) => `<option value="${k}"${k === settings.state ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
-      <label class="switch"><input type="checkbox" id="mn-hidden" ${settings.showHidden ? 'checked' : ''}> Ausgeblendete Google-Termine zeigen</label>
+      <label class="switch"><input type="checkbox" id="mn-hidden" ${settings.showHidden ? 'checked' : ''}> Ausgeblendete iCloud-Termine zeigen</label>
       <div class="muted" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px"><span class="hol free">Feiertag (${esc(C.STATES[settings.state])})</span><span class="hol other">nur andere Länder</span><span class="hol none">kein gesetzlicher Feiertag</span></div></section>
     <section class="muted">Version ${esc(APP_VERSION)} · <button class="btn ghost" id="mn-update" style="height:auto;padding:0;border:0;text-decoration:underline">Nach Update suchen</button><br>Tastatur: ← → blättern, T heute, N neu, D/W/M/J Ansicht</section>`;
   Sync.renderMenu($('#menu-sync'));

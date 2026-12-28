@@ -12,21 +12,21 @@ Danach: <https://itziven.github.io/tagesplan/>
 2. In der App registrieren, Bestätigungs-Mail öffnen, anmelden. Die Nutzer-ID steht in der App unter **⋯**.
 3. **Authentication → Sign In / Providers**: „Allow new users to sign up“ **aus**.
 
-## 3. Google
-1. <https://console.cloud.google.com> → oben Projektauswahl → **Neues Projekt** → „Tagesplan“ → **Erstellen**, Projekt auswählen.
-2. **APIs & Dienste → Bibliothek** → „Google Calendar API“ → **Aktivieren**.
-3. **IAM & Verwaltung → Dienstkonten → Dienstkonto erstellen** → Name „tagesplan“ → **Erstellen**; Rollen überspringen → **Fertig**.
-4. Dienstkonto öffnen → **Schlüssel → Schlüssel hinzufügen → Neuen Schlüssel erstellen → JSON**. Die Datei wird geladen. Nicht weitergeben.
-5. Am Rechner <https://calendar.google.com> → beim Kalender **⋮ → Einstellungen und Freigabe** → **Für bestimmte Personen freigeben** → E-Mail des Dienstkontos → **„Alle Termindetails anzeigen“** → Senden.
-6. Auf derselben Seite unter **Kalender integrieren** die **Kalender-ID** kopieren.
+## 3. App-spezifisches Passwort bei Apple
+1. <https://account.apple.com> → anmelden → **Anmeldung und Sicherheit** → **App-spezifische Passwörter** → neues Passwort erzeugen, Name „Tagesplan“. Voraussetzung ist die Zwei-Faktor-Authentifizierung.
+2. Das Passwort direkt in Schritt 4 eintragen und nirgends sonst speichern. Es ist nicht auf den Kalender beschränkt (siehe [SECURITY.md](../SECURITY.md)) und lässt sich auf derselben Seite jederzeit widerrufen.
+
+Wird das Hauptpasswort des Apple-Accounts geändert, werden app-spezifische Passwörter ungültig. Dann hier ein neues erzeugen.
 
 ## 4. Secrets (Supabase → Edge Functions → Secrets)
 | Name | Wert |
 |---|---|
-| `GOOGLE_SERVICE_ACCOUNT_JSON` | ganzer Inhalt der JSON-Datei |
-| `GCAL_CALENDAR_IDS` | Kalender-ID, mehrere mit Komma |
-| `TP_USER_ID` | Nutzer-ID aus der App |
-| `GCAL_WEBHOOK_TOKEN` | lange Zufallszeichenfolge (höchstens 256 Zeichen) |
+| `ICLOUD_USER` | E-Mail-Adresse des Apple-Accounts |
+| `ICLOUD_APP_PASSWORD` | das app-spezifische Passwort, **nicht** das Apple-Passwort |
+| `TP_USER_ID` | Nutzer-ID aus der App (Menü **⋯**) |
+| `ICLOUD_CALENDARS` | freiwillig: nur diese Kalender, Namen mit Komma, z. B. `Privat, Arbeit`. Ohne Angabe alle |
+
+Nach höchstens 5 Minuten steht unten in der App „iCloud: zuletzt abgeglichen um …“ oder der Grund, warum nicht.
 
 ## 5. Zeitpläne scharf schalten
 Bereits erledigt (28.12.2026). Nur bei einem neuen Projekt nötig, einmal nach dem Bereitstellen der Funktionen (SQL-Editor). Ohne diese Adresse tun die Zeitpläne nichts:

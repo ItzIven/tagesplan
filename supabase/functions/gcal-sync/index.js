@@ -1,6 +1,6 @@
-// Startet den Abgleich. Zugelassen sind nur: pg_cron (Schlüssel aus dem Vault) und der angemeldete Besitzer (TP_USER_ID).
+// Startet den iCloud-Abgleich (Name aus der ersten Fassung). Zugelassen sind nur: pg_cron (Schlüssel aus dem Vault) und der angemeldete Besitzer (TP_USER_ID).
 import { background, json, ownerId, rpc, userOf } from '../_shared/server.js';
-import { ensureChannels, runSync } from '../_shared/gsync.js';
+import { runSync } from '../_shared/calsync.js';
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 
@@ -13,7 +13,7 @@ Deno.serve(async (req) => {
     const cronKey = req.headers.get('x-cron-key');
     if (cronKey) {
       if (!(await rpc('tagesplan_check_cron_key', { p_key: cronKey }))) return json({ error: 'Nicht erlaubt' }, 401, CORS);
-      background(action === 'channels' ? ensureChannels(ownerId()) : runSync(action === 'full' ? 'full' : 'inc'));
+      background(runSync(action === 'full' ? 'full' : 'inc'));
       return json({ started: true }, 202);
     }
 

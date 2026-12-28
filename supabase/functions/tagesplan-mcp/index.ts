@@ -41,13 +41,13 @@ function makeServer(supabase: any) {
 
   server.registerTool('get_day', {
     title: 'Tag lesen',
-    description: 'Liest den Tagesplan für einen Tag oder zwei aufeinanderfolgende Tage: Feiertag, Blöcke mit ihren Aufgaben, Aufgaben ohne Block und den letzten Google-Abgleich. Zeiten in Europe/Berlin.',
+    description: 'Liest den Tagesplan für einen Tag oder zwei aufeinanderfolgende Tage: Feiertag, Blöcke mit ihren Aufgaben, Aufgaben ohne Block und den letzten iCloud-Abgleich. Zeiten in Europe/Berlin.',
     inputSchema: z.object({
       date: ymd.optional().describe('Erster Tag als JJJJ-MM-TT; ohne Angabe heute (Europe/Berlin)'),
       days: z.number().int().min(1).max(2).default(1).describe('Anzahl Tage: 1 oder 2'),
       filter: z.enum(['alle', 'privat', 'arbeit']).default('alle'),
     }),
-    outputSchema: z.object({ timezone: z.string(), now: z.string(), filter: z.string(), last_google_sync: z.string().nullable(), days: z.array(Day) }),
+    outputSchema: z.object({ timezone: z.string(), now: z.string(), filter: z.string(), last_calendar_sync: z.string().nullable(), days: z.array(Day) }),
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async ({ date, days, filter }) => {
     const now = C.berlinNow();
@@ -58,7 +58,7 @@ function makeServer(supabase: any) {
     if (st?.last_success) { const b = C.isoToBerlin(st.last_success); sync = C.berlinISO(b.date, b.time); }
     // deno-lint-ignore no-explicit-any
     const build = (max: number): any => ({
-      timezone: C.TZ, now: C.berlinISO(now.date, now.time), filter, last_google_sync: sync,
+      timezone: C.TZ, now: C.berlinISO(now.date, now.time), filter, last_calendar_sync: sync,
       days: Array.from({ length: days }, (_, i) => C.publicDay(rows, C.addDays(first, i), { filter, state: C.stateOf(rows) }, max)),
     });
     let out = build(160);

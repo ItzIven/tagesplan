@@ -81,13 +81,13 @@ test('Über Mitternacht und mehrtägig', () => {
   const rows = [row('n', { kind: 'block', title: 'Nachtschicht', cat: 'arbeit', date: '2026-12-15', start: '22:00', end: '06:00' })];
   assert.equal(C.buildDay(rows, '2026-12-15').blocks[0].endMin, 1440);
   assert.equal(C.buildDay(rows, '2026-12-16').blocks[0].endMin, 360);
-  const g = { id: 'g', data: {}, deleted: false, google: C.googleEventToObj({ id: 'e', summary: 'Urlaub', start: { date: '2026-12-20' }, end: { date: '2026-12-23' } }, 'c') };
+  const g = { id: 'g', data: {}, deleted: false, google: C.calEventToObj({ id: 'e', summary: 'Urlaub', start: { date: '2026-12-20' }, end: { date: '2026-12-23' } }, 'c') };
   assert.equal(g.google.endDate, '2026-12-22');
   assert.equal(C.buildDay([g], '2026-12-22').allDayBlocks.length, 1);
   assert.equal(C.buildDay([g], '2026-12-23').allDayBlocks.length, 0);
-  const t = { id: 'g2', data: {}, deleted: false, google: C.googleEventToObj({ id: 'e2', summary: 'Party', start: { dateTime: '2026-12-31T21:00:00+01:00' }, end: { dateTime: '2027-01-01T02:00:00+01:00' } }, 'c') };
+  const t = { id: 'g2', data: {}, deleted: false, google: C.calEventToObj({ id: 'e2', summary: 'Party', start: { dateTime: '2026-12-31T21:00:00+01:00' }, end: { dateTime: '2027-01-01T02:00:00+01:00' } }, 'c') };
   assert.equal(C.buildDay([t], '2027-01-01').blocks[0].endMin, 120);
-  const m = C.googleEventToObj({ id: 'e3', summary: 'Abend', start: { dateTime: '2026-07-01T20:00:00+02:00' }, end: { dateTime: '2026-07-02T00:00:00+02:00' } }, 'c');
+  const m = C.calEventToObj({ id: 'e3', summary: 'Abend', start: { dateTime: '2026-07-01T20:00:00+02:00' }, end: { dateTime: '2026-07-02T00:00:00+02:00' } }, 'c');
   assert.equal(m.end, '24:00'); assert.equal(m.endDate, null);
 });
 
@@ -114,7 +114,7 @@ test('Kategorie raten und Doppelte', () => {
   assert.equal(C.detectDuplicate(g('09:00', '10:00'), own).match, 'same');
   const o = C.detectDuplicate(g('09:30', '10:30'), own);
   assert.equal(o.match, 'overlap');
-  assert.match(o.dup.text, /Doppelt\? „Zahnarzt Dr\. Müller“ \(Google Kalender, 09:30–10:30\) – im Tagesplan steht „Zahnarzt“ \(09:00–10:00\)/);
+  assert.match(o.dup.text, /Doppelt\? „Zahnarzt Dr\. Müller“ \(iCloud-Kalender, 09:30–10:30\) – im Tagesplan steht „Zahnarzt“ \(09:00–10:00\)/);
   assert.equal(C.detectDuplicate(g('11:00', '12:00'), own).match, null);
   assert.equal(C.detectDuplicate(g('09:00', '10:00', 'Friseur'), own).match, null);
 });
@@ -135,8 +135,8 @@ test('Tag für den Connector', () => {
   assert.deepEqual(C.publicDay([], '2026-07-02').blocks, []);
 });
 
-test('Google-Termin ohne Dauer bleibt ohne Dauer', () => {
-  const g = { id: 'g', data: {}, deleted: false, google: C.googleEventToObj({ id: 'e', summary: 'Punkt', start: { dateTime: '2026-07-01T10:00:00+02:00' }, end: { dateTime: '2026-07-01T10:00:00+02:00' } }, 'c') };
+test('iCloud-Termin ohne Dauer bleibt ohne Dauer', () => {
+  const g = { id: 'g', data: {}, deleted: false, google: C.calEventToObj({ id: 'e', summary: 'Punkt', start: { dateTime: '2026-07-01T10:00:00+02:00' }, end: { dateTime: '2026-07-01T10:00:00+02:00' } }, 'c') };
   assert.equal(C.buildDay([g], '2026-07-01').blocks[0].endMin, 600);
   assert.equal(C.buildDay([g], '2026-07-02').blocks.length, 0);
 });

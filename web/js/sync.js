@@ -1,6 +1,6 @@
 // Sync zwischen Geräten über Supabase (local-first).
 // - Anmeldung mit E-Mail + Passwort
-// - Hochladen: nur user_id, id, data, deleted (updated_at setzt der Server, google schreibt nur der Server)
+// - Hochladen: nur user_id, id, data, deleted (updated_at setzt der Server, Spalte google (iCloud) schreibt nur der Server)
 // - Nachladen: alles mit updated_at > letzter Stand − 10 s (Überlappung), beim Öffnen und beim Zurückkehren
 // - Realtime: Änderungen anderer Geräte sofort
 import * as S from './store.js';
@@ -105,14 +105,14 @@ export async function kick() {
   google();
 }
 
-// ───────── Google-Status und Auslöser beim Öffnen ─────────
+// ───────── iCloud-Status und Auslöser beim Öffnen ─────────
 const GOOGLE_EVERY_MS = 60 * 1000; // der Server drosselt zusätzlich selbst
 let googleTriedAt = 0;
 
 async function loadGoogleStatus() {
   const ep = epoch;
   const { data, error } = await sb.from('tagesplan_google_status').select('last_success,last_error').maybeSingle();
-  if (!error && ep === epoch) { state.google = data; ui.renderStatus(); } // keine Zeile: Google ist für dieses Konto nicht eingerichtet
+  if (!error && ep === epoch) { state.google = data; ui.renderStatus(); } // keine Zeile: der Abgleich ist für dieses Konto nicht eingerichtet
 }
 
 async function google() {
@@ -123,9 +123,9 @@ async function google() {
     if (Date.now() - googleTriedAt < GOOGLE_EVERY_MS) return;
     googleTriedAt = Date.now();
     const { error } = await sb.functions.invoke('gcal-sync', { body: { action: 'inc' } });
-    if (error && error.context && error.context.status === 403 && user && user.id === uid) googleTriedAt = Infinity; // nicht das Google-Konto
+    if (error && error.context && error.context.status === 403 && user && user.id === uid) googleTriedAt = Infinity; // nicht das Besitzerkonto
     if (user && user.id === uid) { await loadGoogleStatus(); await pull(); }
-  } catch (e) { console.warn('Google-Abgleich', e); }
+  } catch (e) { console.warn('iCloud-Abgleich', e); }
 }
 
 export function pullNow() { return pull(); }
@@ -240,12 +240,12 @@ export function statusHtml() {
 const ago = (ms) => { const m = Math.round(ms / 60000); return m < 120 ? `${m} Min.` : m < 2880 ? `${Math.round(m / 60)} Std.` : `${Math.round(m / 1440)} Tagen`; };
 function googleHtml(g) {
   if (!g) return '';
-  if (!g.last_success) return `<span class="warn">Google: noch kein Abgleich${g.last_error ? ' – ' + esc(g.last_error) : ''}</span>`;
+  if (!g.last_success) return `<span class="warn">iCloud: noch kein Abgleich${g.last_error ? ' – ' + esc(g.last_error) : ''}</span>`;
   const age = Date.now() - new Date(g.last_success).getTime();
   if (age > 30 * 60 * 1000) {
-    return `<span class="err">⚠ Google: letzter Abgleich ${hm(g.last_success)} (vor ${ago(age)})${g.last_error ? ' – Grund: ' + esc(g.last_error) : ' – Grund unbekannt (Server-Abgleich läuft nicht)'}</span>`;
+    return `<span class="err">⚠ iCloud: letzter Abgleich ${hm(g.last_success)} (vor ${ago(age)})${g.last_error ? ' – Grund: ' + esc(g.last_error) : ' – Grund unbekannt (Server-Abgleich läuft nicht)'}</span>`;
   }
-  return `<span${g.last_error ? ` class="warn" title="${esc(g.last_error)}"` : ''}>Google: zuletzt abgeglichen um ${hm(g.last_success)}${g.last_error ? ' (letzter Versuch fehlgeschlagen)' : ''}</span>`;
+  return `<span${g.last_error ? ` class="warn" title="${esc(g.last_error)}"` : ''}>iCloud: zuletzt abgeglichen um ${hm(g.last_success)}${g.last_error ? ' (letzter Versuch fehlgeschlagen)' : ''}</span>`;
 }
 
 export function renderMenu(el) {

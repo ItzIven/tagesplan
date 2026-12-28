@@ -1,12 +1,12 @@
 // Tagesplan – gemeinsame Logik für App (Browser) und Server (Supabase Edge Functions, Deno).
 // Diese Datei ist die einzige Quelle für: Datum/Zeitzone, Feiertage, Wiederholungen,
-// Zusammenführen von App- und Google-Daten, Zuordnung von Aufgaben zu Blöcken,
+// Zusammenführen von App- und iCloud-Daten, Zuordnung von Aufgaben zu Blöcken,
 // Tagesansicht (buildDay), Abhaken (applyDone) und Doppelt-Erkennung.
 // Keine Abhängigkeiten, keine DOM-Zugriffe.
 
 export const TZ = 'Europe/Berlin';
 export const DEFAULT_STATE = 'MV';
-export const CORE_VERSION = 5;
+export const CORE_VERSION = 6;
 
 // ───────────────────────── Datum & Zeit ─────────────────────────
 
@@ -198,7 +198,7 @@ const WORK_WORDS = [
 ];
 // Teilwörter, die auch in zusammengesetzten Wörtern zählen (z. B. „Teammeeting“, „Büroarbeit“)
 const WORK_PARTS = ['arbeit', 'büro', 'buero', 'meeting', 'besprechung', 'homeoffice', 'konferenz', 'schulung', 'projekt', 'kunden', 'mandant'];
-/** Kategorie aus dem Titel raten (nur beim ersten Übernehmen eines Google-Termins) */
+/** Kategorie aus dem Titel raten (nur beim ersten Übernehmen eines iCloud-Termins) */
 export function guessCategory(title) {
   const t = String(title || '').toLowerCase();
   if (WORK_PARTS.some((w) => t.includes(w))) return 'arbeit';
@@ -216,13 +216,13 @@ export function guessCategory(title) {
 //                 repeat:{freq,interval,weekdays,until,skipHolidays}|null,
 //                 exceptions:{ 'YYYY-MM-DD': {deleted:true} | {title,cat,date,allDay,start,end,note} },
 //                 done, doneDates:{ 'YYYY-MM-DD': true },
-//                 // nur bei Google-Terminen: cat (eigene Wahl), note, hidden, dupDone }
-// google (Server): { calendarId, eventId, title, description, date, endDate, allDay, start, end,
-//                    htmlLink, guessCat, gone, match:null|'same'|'overlap', dup:{key,text}|null }
+//                 // nur bei iCloud-Terminen: cat (eigene Wahl), note, hidden, dupDone }
+// google (Server, Inhalt aus iCloud): { calendarId, eventId, title, description, date, endDate, allDay, start, end,
+//                    path, guessCat, gone, match:null|'same'|'overlap', dup:{key,text}|null }
 
 const OVERRIDE_FIELDS = ['title', 'cat', 'date', 'allDay', 'start', 'end', 'note'];
 
-/** Feldweises Zusammenführen einer Zeile zu effektiven Einträgen (0, 1 oder 2: Google-Termin + Doppelt-Hinweis). */
+/** Feldweises Zusammenführen einer Zeile zu effektiven Einträgen (0, 1 oder 2: iCloud-Termin + Doppelt-Hinweis). */
 export function effectiveEntries(row, { showHidden = false } = {}) {
   if (!row || row.deleted) return [];
   const d = row.data || {};
@@ -246,7 +246,7 @@ export function effectiveEntries(row, { showHidden = false } = {}) {
       id: `${row.id}#dup`, parentId: row.id, source: 'dup', kind: 'task', title: g.dup.text, cat,
       date: g.date, endDate: null, allDay: false, start: g.allDay ? null : g.start, end: null,
       note: '', repeat: null, exceptions: {}, done: !!(d.dupDone && d.dupDone === g.dup.key),
-      doneDates: {}, locked: true, link: g.htmlLink || null,
+      doneDates: {}, locked: true, link: null,
     });
   }
   const suppressed = g.match === 'same' || g.match === 'overlap';
@@ -256,7 +256,7 @@ export function effectiveEntries(row, { showHidden = false } = {}) {
       date: g.date, endDate: g.endDate && g.endDate > g.date ? g.endDate : null,
       allDay: !!g.allDay, start: g.allDay ? null : g.start, end: g.allDay ? null : g.end,
       note: d.note || '', description: g.description || '', repeat: null, exceptions: {},
-      done: false, doneDates: {}, locked: true, link: g.htmlLink || null, hidden: !!d.hidden,
+      done: false, doneDates: {}, locked: true, link: null, hidden: !!d.hidden,
       calendarId: g.calendarId || null,
     });
   }
@@ -305,7 +305,7 @@ export function makeOccurrence(e, occDate) {
   if (ex) for (const f of OVERRIDE_FIELDS) if (f in ex) o[f] = ex[f];
   if (o.allDay) { o.start = null; o.end = null; }
   const date = (ex && isYmd(ex.date)) ? ex.date : (e.repeat ? occDate : e.date);
-  // Enddatum: mehrtägig (Google) oder über Mitternacht (Ende <= Start)
+  // Enddatum: mehrtägig (iCloud) oder über Mitternacht (Ende <= Start)
   let endDate = date;
   if (e.endDate && !e.repeat) endDate = addDays(date, diffDays(e.date, e.endDate));
   else if (e.source === 'app' && !o.allDay && o.kind === 'block' && o.start && o.end && toMin(o.end) <= toMin(o.start) && o.end !== '00:00') endDate = addDays(date, 1);
@@ -536,7 +536,7 @@ export function stateOf(rows) {
 
 function structuredCloneSafe(o) { return JSON.parse(JSON.stringify(o)); }
 
-// ───────────────────────── Doppelt-Erkennung (Google ↔ eigene Einträge) ─────────────────────────
+// ───────────────────────── Doppelt-Erkennung (iCloud ↔ eigene Einträge) ─────────────────────────
 
 function normTitle(t) {
   return String(t || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9ß]+/g, ' ').trim();
@@ -554,7 +554,7 @@ export function similarTitles(a, b) {
 }
 
 /**
- * Prüft einen Google-Termin gegen eigene Einträge desselben Tages.
+ * Prüft einen iCloud-Termin gegen eigene Einträge desselben Tages.
  * g: google-Objekt; ownRows: Zeilen ohne google. Ergebnis: { match:null|'same'|'overlap', dup:{key,text}|null }
  */
 export function detectDuplicate(g, ownRows, state = DEFAULT_STATE) {
@@ -580,27 +580,20 @@ export function detectDuplicate(g, ownRows, state = DEFAULT_STATE) {
     match: 'overlap',
     dup: {
       key: `${g.date}|${gTime}|${overlap.key}|${oTime}`,
-      text: `Doppelt? „${g.title}“ (Google Kalender, ${gTime}) – im Tagesplan steht „${overlap.title}“ (${oTime})`,
+      text: `Doppelt? „${g.title}“ (iCloud-Kalender, ${gTime}) – im Tagesplan steht „${overlap.title}“ (${oTime})`,
     },
   };
 }
 
-// ───────────────────────── Google-Termin → google-Objekt ─────────────────────────
+// ───────────────────────── iCloud-Termin → google-Objekt ─────────────────────────
 
-/** Ist ein Google-Ereignis zu überspringen (abgesagt oder von mir abgelehnt)? */
-export function googleSkip(ev) {
-  if (!ev || ev.status === 'cancelled') return true;
-  const me = (ev.attendees || []).find((a) => a.self);
-  return !!(me && me.responseStatus === 'declined');
-}
-
-/** Google-Ereignis (singleEvents=true) → google-Objekt in Berliner Zeit */
-export function googleEventToObj(ev, calendarId) {
+/** Termin aus ics.js → google-Objekt (Spaltenname aus der ersten Fassung) in Berliner Zeit */
+export function calEventToObj(ev, calendarId) {
   const allDay = !!(ev.start && ev.start.date);
   let date, endDate, start = null, end = null;
   if (allDay) {
     date = ev.start.date;
-    // Google: Enddatum bei ganztägigen Terminen exklusiv → letzter Tag = Ende − 1
+    // Enddatum bei ganztägigen Terminen ist exklusiv → letzter Tag = Ende − 1
     const last = ev.end && ev.end.date ? addDays(ev.end.date, -1) : date;
     endDate = last > date ? last : null;
   } else {
@@ -613,12 +606,12 @@ export function googleEventToObj(ev, calendarId) {
   return {
     calendarId, eventId: ev.id, title: ev.summary || '(ohne Titel)',
     description: (ev.description || '').slice(0, 2000), date, endDate, allDay, start, end,
-    htmlLink: ev.htmlLink || null, recurringEventId: ev.recurringEventId || null,
+    path: ev.path || null, recurringEventId: ev.recurringEventId || null,
   };
 }
 
-/** Feste Eintrags-ID aus Kalender-ID und Google-Termin-ID (verhindert Doppelte bei parallelen Abgleichen) */
-export async function googleRowId(calendarId, eventId) {
+/** Feste Eintrags-ID aus Kalender-ID und Termin-ID (verhindert Doppelte bei parallelen Abgleichen) */
+export async function calRowId(calendarId, eventId) {
   const bytes = new TextEncoder().encode(`${calendarId}\u0000${eventId}`);
   const hash = await crypto.subtle.digest('SHA-256', bytes);
   return 'g_' + Array.from(new Uint8Array(hash)).slice(0, 16).map((b) => b.toString(16).padStart(2, '0')).join('');

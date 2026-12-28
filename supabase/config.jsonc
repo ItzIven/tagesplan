@@ -24,7 +24,6 @@
   "edge_runtime": { "enabled": true, "policy": "per_worker", "deno_version": 2 },
   "functions": {
     "gcal-sync": { "verify_jwt": false, "entrypoint": "./functions/gcal-sync/index.js" },
-    "gcal-webhook": { "verify_jwt": false, "entrypoint": "./functions/gcal-webhook/index.js" },
     "tagesplan-mcp": { "verify_jwt": false, "import_map": "./functions/tagesplan-mcp/deno.json" }
   }
 }

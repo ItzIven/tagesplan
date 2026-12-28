@@ -1,0 +1,15 @@
+# Produktregeln
+
+- **Zweck:** den Tag auf einen Blick zeigen: Arbeit, Privat, Aufgaben je Block. Ein Nutzer, iPhone und Rechner.
+- **Eingabe bleibt in den Apple-Apps.** Termine werden in der Kalender-App angelegt und geändert, der Tagesplan liest nur.
+- **Supabase ist die zentrale Datenquelle.** Web-App, Claude-Connector, Widgets und weitere Ansichten lesen dieselben Daten über dieselbe Logik (`core.js`).
+- **Eigene Angaben gehen nie verloren.** Kategorie, Häkchen, Notiz und Ausblenden überstehen jeden Abgleich.
+- **Lieber ein alter Termin zu viel als ein fehlender.** Bei Fehlern oder unvollständigen Antworten bleibt der Bestand stehen.
+- **Der Stand ist sichtbar:** letzter Abgleich und Fehlergrund stehen in der App.
+
+## Messbare Ziele
+- Änderung im iCloud-Kalender ist nach höchstens 5 Minuten auf dem Server, beim Öffnen der App früher.
+- Serientermine: keine Abweichung gegenüber einer unabhängigen Bibliothek (zuletzt 1.500 zufällige Serien, 0 Abweichungen).
+
+## Offen
+- Apple-Erinnerungen (per iOS-Kurzbefehl)
