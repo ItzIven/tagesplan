@@ -29,7 +29,7 @@ Danach: <https://itziven.github.io/tagesplan/>
 | `GCAL_WEBHOOK_TOKEN` | lange Zufallszeichenfolge (höchstens 256 Zeichen) |
 
 ## 5. Zeitpläne scharf schalten
-Einmal nach dem Bereitstellen der Funktionen (SQL-Editor). Ohne diese Adresse tun die Zeitpläne nichts:
+Bereits erledigt (28.12.2026). Nur bei einem neuen Projekt nötig, einmal nach dem Bereitstellen der Funktionen (SQL-Editor). Ohne diese Adresse tun die Zeitpläne nichts:
 ```sql
 select vault.create_secret('https://qyyktaxlwqwkqzcxjwhr.supabase.co/functions/v1', 'tagesplan_functions_url');
 ```
@@ -40,3 +40,7 @@ select vault.create_secret('https://qyyktaxlwqwkqzcxjwhr.supabase.co/functions/v
    `https://qyyktaxlwqwkqzcxjwhr.supabase.co/functions/v1/tagesplan-mcp` → verbinden → anmelden → **Erlauben**.
 
 Das in der App gewählte Bundesland gilt auch für den Connector.
+
+## Funktionen aktualisieren
+Die bereitgestellten Funktionen bestehen nur aus einer Zeile, die den Code aus diesem Repo lädt, fest auf einen Commit gelegt.
+Änderungen unter `supabase/functions` wirken deshalb erst, wenn die Funktionen mit dem neuen Commit erneut bereitgestellt werden.
