@@ -35,9 +35,10 @@ select vault.create_secret('https://qyyktaxlwqwkqzcxjwhr.supabase.co/functions/v
 ```
 
 ## 6. Claude-Connector
-1. Supabase → **Authentication → OAuth Server**: aktivieren, Authorization Path `/oauth.html`, **Dynamic Client Registration** an.
-2. Claude → **Einstellungen → Connectors → Hinzufügen → Eigenen Connector hinzufügen**: Name „Tagesplan“, Adresse
-   `https://qyyktaxlwqwkqzcxjwhr.supabase.co/functions/v1/tagesplan-mcp` → verbinden → anmelden → **Erlauben**.
+1. Supabase → **Authentication → OAuth Server**: aktivieren, Authorization Path `/oauth.html`. **Allow Dynamic OAuth Apps bleibt aus**, sonst könnte jeder Apps registrieren.
+2. Supabase → **Authentication → OAuth Apps → New OAuth App**: Name „Claude“, Redirect URI `https://claude.ai/api/mcp/auth_callback`, **Public Client** an. Die Client-ID wird angezeigt.
+3. Claude → **Einstellungen → Connectors** → eigenen Connector hinzufügen: Name „Tagesplan“, Adresse
+   `https://qyyktaxlwqwkqzcxjwhr.supabase.co/functions/v1/tagesplan-mcp`, in den erweiterten Einstellungen die Client-ID, Client-Secret leer → verbinden → anmelden → **Erlauben**.
 
 Das in der App gewählte Bundesland gilt auch für den Connector.
 
