@@ -33,7 +33,9 @@ export function currentUser() { return user; }
 export async function init(hooks) {
   ui = { ...ui, ...hooks };
   if (!window.supabase || !window.supabase.createClient) { state.phase = 'local'; state.error = 'Sync-Bibliothek nicht geladen'; ui.renderStatus(); return; }
-  const linkError = new URLSearchParams(location.hash.slice(1)).get('error_code');
+  const hash = new URLSearchParams(location.hash.slice(1)), linkError = hash.get('error_code');
+  // Ein App-Update lädt die Seite direkt nach dem Öffnen neu; der Wunsch „neues Passwort“ muss das überstehen
+  if (hash.get('type') === 'recovery') sessionStorage.setItem('tp.recovery', String(Date.now()));
   if (linkError) {
     history.replaceState(null, '', location.pathname + location.search);
     ui.toast(linkError === 'otp_expired' ? 'Der Link ist abgelaufen oder wurde schon benutzt. Bitte neu anfordern.' : 'Der Link aus der E-Mail hat nicht funktioniert.');
@@ -58,6 +60,7 @@ export async function init(hooks) {
   });
   const { data } = await sb.auth.getSession();
   await onUser(data.session ? data.session.user : null);
+  if (user && !recovering && Date.now() - Number(sessionStorage.getItem('tp.recovery') || 0) < 60000) { recovering = true; ui.openMenu(); }
 }
 
 /** Laufende Abrufe des bisherigen Kontos entwerten */
@@ -285,8 +288,9 @@ function passwordForm(el) {
       <input type="email" autocomplete="username" value="${esc(user.email)}" readonly hidden>
       <label class="f">Neues Passwort für ${esc(user.email)} <input type="password" id="np-pass" autocomplete="new-password" minlength="8" required></label>
       <label class="f">Wiederholen <input type="password" id="np-again" autocomplete="new-password" minlength="8" required></label>
-      <button class="btn primary" type="submit">Passwort speichern</button><div class="err-text" id="np-err" role="alert"></div></form>`;
+      <button class="btn primary" type="submit">Passwort speichern</button><button class="btn" type="button" id="np-cancel">Abbrechen</button><div class="err-text" id="np-err" role="alert"></div></form>`;
   const err = el.querySelector('#np-err'), val = (id) => el.querySelector(id).value;
+  el.querySelector('#np-cancel').onclick = () => { recovering = false; sessionStorage.removeItem('tp.recovery'); renderMenu(el); };
   el.querySelector('#np-form').onsubmit = async (e) => {
     e.preventDefault(); err.textContent = '';
     if (val('#np-pass') !== val('#np-again')) { err.textContent = 'Die beiden Eingaben sind verschieden.'; return; }
@@ -296,7 +300,7 @@ function passwordForm(el) {
         : /different from the old/i.test(error.message) ? 'Das ist dein bisheriges Passwort. Bitte ein anderes wählen.' : error.message;
       return;
     }
-    recovering = false;
+    recovering = false; sessionStorage.removeItem('tp.recovery');
     renderMenu(el); ui.toast('Neues Passwort gespeichert.');
   };
 }
