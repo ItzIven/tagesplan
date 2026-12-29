@@ -248,6 +248,30 @@ function googleHtml(g) {
   return `<span${g.last_error ? ` class="warn" title="${esc(g.last_error)}"` : ''}>iCloud: zuletzt abgeglichen um ${hm(g.last_success)}${g.last_error ? ' (letzter Versuch fehlgeschlagen)' : ''}</span>`;
 }
 
+const IMPORT_URL = `${SUPABASE_URL}/functions/v1/erinnerungen`;
+/** Erinnerungen: Schlüssel für den iPhone-Kurzbefehl erzeugen (wird nur einmal angezeigt) */
+export async function renderReminders(el) {
+  if (!sb || !user) return;
+  const uid = user.id;
+  const { data } = await sb.from('tagesplan_google_status').select('reminders_at').maybeSingle();
+  if (!user || user.id !== uid) return;
+  el.innerHTML = `<h4 style="margin:0 0 8px;font-size:13px;color:var(--muted)">Erinnerungen vom iPhone</h4>
+    <p class="muted" style="margin:0 0 8px">${data?.reminders_at ? `Zuletzt empfangen: ${esc(new Date(data.reminders_at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }))}` : 'Noch nichts empfangen. Dafür brauchst du einen Kurzbefehl auf dem iPhone.'}</p>
+    <div class="menu-list"><button class="btn" id="rm-new">Schlüssel für den Kurzbefehl erzeugen</button></div>`;
+  el.querySelector('#rm-new').onclick = async () => {
+    if (!confirm('Neuen Schlüssel erzeugen? Ein früherer Schlüssel gilt dann nicht mehr.')) return;
+    const { data: key, error } = await sb.rpc('tagesplan_new_import_token');
+    if (error) { ui.toast('Schlüssel konnte nicht erzeugt werden: ' + error.message); return; }
+    const box = el.querySelector('.menu-list');
+    box.innerHTML = `<label class="f">Adresse <input type="text" readonly value="${esc(IMPORT_URL)}"></label><button class="btn" data-copy="0">Adresse kopieren</button>
+      <label class="f">Schlüssel (nur jetzt sichtbar) <input type="text" readonly value="${esc(key)}"></label><button class="btn" data-copy="1">Schlüssel kopieren</button>`;
+    box.querySelectorAll('[data-copy]').forEach((b) => { b.onclick = async () => {
+      const f = box.querySelectorAll('input')[+b.dataset.copy];
+      try { await navigator.clipboard.writeText(f.value); ui.toast('Kopiert.'); } catch { f.select(); ui.toast('Bitte markieren und kopieren.'); }
+    }; });
+  };
+}
+
 export function renderMenu(el) {
   if (!sb) { el.innerHTML = `<p class="err-text">Sync nicht verfügbar: ${esc(state.error || '')}</p>`; return; }
   if (user) {

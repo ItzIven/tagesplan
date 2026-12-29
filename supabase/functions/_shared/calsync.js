@@ -57,7 +57,7 @@ async function fetchAndCommit(user, cal, ctx, owner, lastTag) {
   const take = async (ev, path) => {
     if (ev.skip) return;
     const id = await C.calRowId(cal.id, ev.id);
-    rows.set(id, { id, google: C.calEventToObj({ ...ev, path }, cal.id), guessCat: C.guessCategory(ev.summary) });
+    rows.set(id, { id, google: C.calEventToObj({ ...ev, path, calendarName: cal.name }, cal.id), guessCat: C.guessCategory(ev.summary) });
   };
   for (const [path, ics] of files) for (const ev of read(path, ics, from, to) || []) await take(ev, path);
 
@@ -121,7 +121,7 @@ export async function refreshDuplicates(user) {
   const changes = [];
   for (const r of rows) {
     const g = r.google;
-    if (!g || g.gone) continue;
+    if (!g || g.gone || g.type === 'reminder') continue;
     let res = r.deleted || r.data?.hidden ? { match: null, dup: null } : C.detectDuplicate(g, own, C.stateOf(own));
     // abgehakter Hinweis verschwindet; der Schlüssel bleibt, damit er nur bei geänderten Zeiten wiederkommt
     if (res.dup && r.data?.dupDone === res.dup.key) res = { match: res.match, dup: { key: res.dup.key, text: null } };

@@ -95,7 +95,9 @@ function makeServer(supabase: any) {
       const out = { date, changed: false, task: { id: task_id, title: task.title.slice(0, 160), category: task.cat, time: task.start && !task.allDay ? C.berlinISO(task.date, task.start) : null, done } };
       if (task.done === done) return result(out);
       const row = rows.find((r) => r.id === (task.parentId || task.id));
-      const data = C.applyDone(row, task.id, task.occDate, done);
+      let data;
+      try { data = C.applyDone(row, task.id, task.occDate, done); }
+      catch (e) { return fail((e as Error).message); }
       // Nur schreiben, wenn die Zeile seit dem Lesen unverändert ist – sonst neu lesen
       const { data: written, error } = await supabase.from('tagesplan_entries').update({ data }).eq('id', row.id).eq('updated_at', row.updated_at).select('id');
       if (error) return fail('Das Häkchen konnte nicht gespeichert werden.');

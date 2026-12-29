@@ -175,14 +175,15 @@ function blockHtml(b, single) {
   return `<div class="${cls}" style="${style}" data-k="${k}" data-open="block" role="button" tabindex="0" aria-label="${esc(label)}">${head}${tasksHtml}</div>`;
 }
 
+const rem = (t) => (t.source === 'reminder' ? '<span class="gicon">☁ </span>' : '');
 function taskLi(t, tag = 'li') {
   const k = reg(t);
   const time = t.start && !t.allDay ? `<span class="tm">${esc(t.start)}</span>` : '';
-  return `<${tag} class="task${t.source === 'dup' ? ' dup' : ''}${t.done ? ' done' : ''}${time ? '' : ' notime'}" data-k="${k}"><input type="checkbox" class="check" data-k="${k}" ${t.done ? 'checked' : ''} aria-label="${esc(t.title)} erledigt"><span class="tt" data-open="task" data-k="${k}" title="${esc(t.title)}">${esc(t.title)}</span>${time}</${tag}>`;
+  return `<${tag} class="task${t.source === 'dup' ? ' dup' : ''}${t.done ? ' done' : ''}${time ? '' : ' notime'}" data-k="${k}"><input type="checkbox" class="check" data-k="${k}" ${t.done ? 'checked' : ''}${t.source === 'reminder' ? ' disabled title="Bitte in der Erinnerungen-App abhaken"' : ''} aria-label="${esc(t.title)} erledigt"><span class="tt" data-open="task" data-k="${k}" title="${esc(t.title)}">${rem(t)}${esc(t.title)}</span>${time}</${tag}>`;
 }
 function taskChip(t) {
   const k = reg(t);
-  return `<div class="chip task ${t.cat}${t.done ? ' done' : ''}" data-k="${k}"><input type="checkbox" class="check" data-k="${k}" ${t.done ? 'checked' : ''} aria-label="${esc(t.title)} erledigt"><span class="tt" data-open="task" data-k="${k}" style="overflow:hidden;text-overflow:ellipsis">${esc(t.title)}</span></div>`;
+  return `<div class="chip task ${t.cat}${t.done ? ' done' : ''}" data-k="${k}"><input type="checkbox" class="check" data-k="${k}" ${t.done ? 'checked' : ''}${t.source === 'reminder' ? ' disabled title="Bitte in der Erinnerungen-App abhaken"' : ''} aria-label="${esc(t.title)} erledigt"><span class="tt" data-open="task" data-k="${k}" style="overflow:hidden;text-overflow:ellipsis">${rem(t)}${esc(t.title)}</span></div>`;
 }
 
 // Monat
@@ -267,7 +268,7 @@ function renderSidebar(effs) {
   if (!tasks.length) html += '<div class="empty">Keine Aufgaben für heute.</div>';
   for (const { t, in: inside } of tasks) {
     const k = reg(t);
-    html += `<div class="task ${t.cat}${t.done ? ' done' : ''}${t.start ? '' : ' notime'}"><input type="checkbox" class="check" data-k="${k}" ${t.done ? 'checked' : ''} aria-label="${esc(t.title)} erledigt"><span class="tt" data-open="task" data-k="${k}" style="white-space:normal">${esc(t.title)}${inside ? `<span class="in">in ${esc(inside)}</span>` : ''}</span>${t.start ? `<span class="tm">${esc(t.start)}</span>` : ''}</div>`;
+    html += `<div class="task ${t.cat}${t.done ? ' done' : ''}${t.start ? '' : ' notime'}"><input type="checkbox" class="check" data-k="${k}" ${t.done ? 'checked' : ''}${t.source === 'reminder' ? ' disabled title="Bitte in der Erinnerungen-App abhaken"' : ''} aria-label="${esc(t.title)} erledigt"><span class="tt" data-open="task" data-k="${k}" style="white-space:normal">${esc(t.title)}${inside ? `<span class="in">in ${esc(inside)}</span>` : ''}</span>${t.start ? `<span class="tm">${esc(t.start)}</span>` : ''}</div>`;
   }
   html += '</div></section>';
   sb.innerHTML = html;
@@ -389,7 +390,7 @@ function openDetails(seg) {
   const tasks = seg.tasks || [];
   let html = `<div class="muted">${esc(fmtDateLong(seg.segDate || seg.date))} · ${esc(fmtTimeRange(seg))} · <b style="color:var(--${seg.cat})">${seg.cat === 'arbeit' ? 'Arbeit' : 'Privat'}</b>${seg.recurring ? ' · wiederkehrend' : ''}</div>`;
   if (seg.overlap) html += `<div class="notice" style="border-color:var(--overlap);color:var(--overlap)">⚠ Überschneidet sich mit: ${esc(seg.overlapWith.join(', '))}</div>`;
-  if (seg.source === 'google') html += `<div class="notice google">Aus dem iCloud-Kalender.</div>`;
+  if (seg.source === 'google') html += `<div class="notice google">Aus dem iCloud-Kalender${seg.calendarName ? ` „${esc(seg.calendarName)}“` : ''}.</div>`;
   if (seg.description) html += `<div class="notice" style="white-space:pre-wrap">${esc(seg.description)}</div>`;
   if (seg.note) html += `<div class="notice" style="white-space:pre-wrap">${esc(seg.note)}</div>`;
   html += `<h4 style="margin:4px 0 0;font-size:13px;color:var(--muted)">Aufgaben</h4>`;
@@ -510,7 +511,7 @@ function openNew(preset) {
 }
 
 function setLocked(locked) {
-  for (const id of ['#ed-name', '#ed-date', '#ed-allday', '#ed-start', '#ed-end']) $(id).disabled = locked;
+  for (const id of ['#ed-name', '#ed-date', '#ed-allday', '#ed-start', '#ed-end', '#ed-done']) $(id).disabled = locked;
 }
 
 function openEditor(seg) {
@@ -528,7 +529,7 @@ function openEditor(seg) {
   ed.cat = seg.cat;
   const r = google ? null : d.repeat;
   ed.wdays = r && r.weekdays ? r.weekdays.slice() : [];
-  $('#ed-title').textContent = google ? 'iCloud-Termin' : (seg.kind === 'task' ? 'Aufgabe bearbeiten' : 'Block bearbeiten');
+  $('#ed-title').textContent = google ? (google.type === 'reminder' ? 'Erinnerung' : 'iCloud-Termin') : (seg.kind === 'task' ? 'Aufgabe bearbeiten' : 'Block bearbeiten');
   $('#ed-name').value = seg.title;
   $('#ed-date').value = seg.date;
   $('#ed-allday').checked = !!seg.allDay;
@@ -542,7 +543,7 @@ function openEditor(seg) {
   $('#ed-done').checked = !!seg.done;
   if (google) {
     const g = $('#ed-google');
-    g.innerHTML = `Dieser Termin kommt aus dem iCloud-Kalender. <b>Titel und Zeiten bitte in der Kalender-App ändern.</b>${seg.description ? `<div class="muted" style="margin-top:6px;white-space:pre-wrap">${esc(seg.description)}</div>` : ''}<div class="muted" style="margin-top:6px">Hier änderbar: Privat/Arbeit, eigene Notiz, ausblenden.</div>`;
+    g.innerHTML = `${google.type === 'reminder' ? `Aus der Erinnerungsliste „${esc(google.calendarName || '')}“. <b>Bitte in der Erinnerungen-App ändern und abhaken.</b>` : 'Dieser Termin kommt aus dem iCloud-Kalender. <b>Titel und Zeiten bitte in der Kalender-App ändern.</b>'}${seg.description ? `<div class="muted" style="margin-top:6px;white-space:pre-wrap">${esc(seg.description)}</div>` : ''}<div class="muted" style="margin-top:6px">Hier änderbar: Privat/Arbeit, eigene Notiz, ausblenden.</div>`;
     g.classList.remove('hidden');
     $('#ed-hidden-wrap').classList.remove('hidden');
     $('#ed-hidden').checked = !!d.hidden;
@@ -708,6 +709,15 @@ function askScope(action) {
 }
 
 // ───────────── Menü ─────────────
+function calendarsHtml() {
+  const cals = C.calendarsOf(S.all()), cats = C.calCatsOf(S.all());
+  if (!cals.length) return '';
+  const opt = (v, t, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${t}</option>`;
+  return `<section><h4 style="margin:0 0 8px;font-size:13px;color:var(--muted)">Kalender zuordnen</h4><div class="menu-list">${cals.map((c) => {
+    const cur = cats[c.id] || '';
+    return `<label class="f">${esc(c.reminders ? `Erinnerungen: ${c.name}` : c.name)} <select data-cal="${esc(c.id)}">${opt('', 'Automatisch (nach Titel)', cur)}${opt('privat', 'Privat', cur)}${opt('arbeit', 'Arbeit', cur)}</select></label>`;
+  }).join('')}</div><p class="muted" style="margin:8px 0 0">Eine Auswahl direkt am Termin geht vor.</p></section>`;
+}
 function openMenu() {
   const body = $('#menu-body');
   body.innerHTML = `
@@ -718,8 +728,16 @@ function openMenu() {
       <label class="f">Bundesland für Feiertage <select id="mn-state">${Object.entries(C.STATES).map(([k, v]) => `<option value="${k}"${k === settings.state ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
       <label class="switch"><input type="checkbox" id="mn-hidden" ${settings.showHidden ? 'checked' : ''}> Ausgeblendete iCloud-Termine zeigen</label>
       <div class="muted" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px"><span class="hol free">Feiertag (${esc(C.STATES[settings.state])})</span><span class="hol other">nur andere Länder</span><span class="hol none">kein gesetzlicher Feiertag</span></div></section>
+    ${calendarsHtml()}
+    <section id="menu-reminders"></section>
     <section class="muted">Version ${esc(APP_VERSION)} · <button class="btn ghost" id="mn-update" style="height:auto;padding:0;border:0;text-decoration:underline">Nach Update suchen</button><br>Tastatur: ← → blättern, T heute, N neu, D/W/M/J Ansicht</section>`;
   Sync.renderMenu($('#menu-sync'));
+  Sync.renderReminders($('#menu-reminders'));
+  for (const el of $$('[data-cal]', body)) el.onchange = () => {
+    const old = S.get(C.SETTINGS_ID)?.data || {}, calCats = { ...(old.calCats || {}) };
+    if (el.value) calCats[el.dataset.cal] = el.value; else delete calCats[el.dataset.cal];
+    S.put(C.SETTINGS_ID, { ...old, calCats });
+  };
   $('#mn-export').onclick = doExport;
   $('#mn-import').onclick = () => $('#import-file').click();
   $('#mn-state').onchange = (e) => { settings.state = e.target.value; saveSettings(); S.put(C.SETTINGS_ID, { ...(S.get(C.SETTINGS_ID)?.data || {}), state: settings.state }); };

@@ -11,7 +11,7 @@ und übernimmt laufend Termine aus dem iCloud-Kalender. Regeln: [PRODUCT.md](PRO
 | `web/` | Die App (HTML/CSS/JS ohne Build-Schritt, Service Worker, Manifest, Icons, Schrift und supabase-js lokal) |
 | `supabase/functions/_shared/core.js` | Gemeinsame Logik für App **und** Edge Functions (`web/js/core.js` ist ein Link darauf): Feiertage, Wiederholungen, Aufgaben→Blöcke, `buildDay`, `applyDone` |
 | `supabase/migrations/` | Datenbank-Migrationen |
-| `supabase/functions/` | Edge Functions (`gcal-sync` = iCloud-Abgleich, `tagesplan-mcp`) |
+| `supabase/functions/` | Edge Functions (`gcal-sync` = iCloud-Abgleich, `erinnerungen` = Empfang vom iPhone-Kurzbefehl, `tagesplan-mcp`) |
 | `docs/EINRICHTUNG.md` | Einrichtung Schritt für Schritt (Pages, Supabase, iCloud, Claude) |
 | `tests/` | Tests der gemeinsamen Logik und des iCloud-Abgleichs (`node --test tests/*.test.mjs`) |
 | `.github/workflows/pages.yml` | Tests + Deploy auf GitHub Pages bei jedem Push |
@@ -30,7 +30,14 @@ cd web && python3 -m http.server 8765
 - `_shared/caldav.js` liest, `_shared/ics.js` löst Serien und Ausnahmen auf, `_shared/calsync.js` speichert.
 - Ein Abruf wird erst übernommen, wenn alle Antworten vollständig da sind. Fehlt ein künftiger Termin, wird er einzeln nachgesehen, bevor er verschwindet.
 - Nach abgelehnter Anmeldung pausiert der Abgleich 30 Minuten.
-- Nicht dabei: Erinnerungen (gehen nicht über CalDAV) und abonnierte Kalender.
+- Abonnierte Kalender sind nicht dabei.
+- Kategorie: Wahl am Termin → feste Zuordnung des Kalenders (Menü **⋯**) → aus dem Titel geraten.
+
+## Erinnerungen in Kürze
+
+- Apple gibt Erinnerungen nicht über CalDAV heraus. Ein Kurzbefehl auf dem iPhone schickt deshalb immer **alle offenen** Erinnerungen, je Zeile `Fälligkeit|Liste|Titel` (Einrichtung: `docs/EINRICHTUNG.md`).
+- Was in einem Lauf fehlt, gilt als erledigt oder gelöscht. Leere oder unlesbare Läufe ändern nichts.
+- Abgehakt wird in der Erinnerungen-App, der Tagesplan liest nur.
 
 ## Gleichzeitige Änderungen
 

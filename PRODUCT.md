@@ -1,7 +1,7 @@
 # Produktregeln
 
 - **Zweck:** den Tag auf einen Blick zeigen: Arbeit, Privat, Aufgaben je Block. Ein Nutzer, iPhone und Rechner.
-- **Eingabe bleibt in den Apple-Apps.** Termine werden in der Kalender-App angelegt und geändert, der Tagesplan liest nur.
+- **Eingabe bleibt in den Apple-Apps.** Termine und Erinnerungen werden dort angelegt, geändert und abgehakt, der Tagesplan liest nur.
 - **Supabase ist die zentrale Datenquelle.** Web-App, Claude-Connector, Widgets und weitere Ansichten lesen dieselben Daten über dieselbe Logik (`core.js`).
 - **Eigene Angaben gehen nie verloren.** Kategorie, Häkchen, Notiz und Ausblenden überstehen jeden Abgleich.
 - **Lieber ein alter Termin zu viel als ein fehlender.** Bei Fehlern oder unvollständigen Antworten bleibt der Bestand stehen.
@@ -12,4 +12,5 @@
 - Serientermine: keine Abweichung gegenüber einer unabhängigen Bibliothek (zuletzt 1.500 zufällige Serien, 0 Abweichungen).
 
 ## Offen
-- Apple-Erinnerungen (per iOS-Kurzbefehl)
+- Claude-Connector verbinden, Widgets für iPhone und iPad
+- Erinnerungen aus dem Tagesplan heraus abhaken

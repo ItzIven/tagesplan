@@ -41,6 +41,23 @@ select vault.create_secret('https://qyyktaxlwqwkqzcxjwhr.supabase.co/functions/v
 
 Das in der App gewählte Bundesland gilt auch für den Connector.
 
+## 7. Erinnerungen vom iPhone
+Bezeichnungen in der Kurzbefehle-App können je nach iOS-Version leicht abweichen.
+
+**Schlüssel:** Tagesplan auf dem iPhone öffnen → **⋯** → „Schlüssel für den Kurzbefehl erzeugen“. Adresse und Schlüssel kopieren.
+
+**Kurzbefehl „Tagesplan Erinnerungen“** mit diesen Aktionen:
+1. **Erinnerungen suchen**: Filter „Ist erledigt“ = Nein. Keine Begrenzung.
+2. **Mit jedem wiederholen** (Erinnerungen aus 1). Darin eine Aktion **Text** mit genau diesem Aufbau:
+   `Fälligkeitsdatum|Liste|Titel`. Die drei Wörter sind Variablen vom Wiederholungsobjekt, dazwischen steht nur `|`.
+   Beim Fälligkeitsdatum als Datumsformat **ISO 8601** mit Uhrzeit wählen.
+3. **Text kombinieren**: Wiederholungsergebnisse, Trennzeichen „Neue Zeilen“.
+4. **Inhalte von URL abrufen**: die kopierte Adresse. Methode **POST**, Header `x-tagesplan-key` = Schlüssel,
+   Anfragetext **JSON** mit einem Textfeld `text` = Kombinierter Text.
+5. **Ergebnis zeigen**: Inhalte von URL. Erwartet: „12 Erinnerungen übernommen …“. Wenn alles klappt, diese Aktion löschen.
+
+**Automation:** Kurzbefehle → Automation → **Tageszeit** (z. B. 6:30, 12:00, 18:00) und **App** „Erinnerungen“ wird geschlossen, jeweils „Sofort ausführen“, Aktion **Kurzbefehl ausführen**.
+
 ## Funktionen aktualisieren
 Die bereitgestellten Funktionen bestehen nur aus einer Zeile, die den Code aus diesem Repo lädt, fest auf einen Commit gelegt.
 Änderungen unter `supabase/functions` wirken deshalb erst, wenn die Funktionen mit dem neuen Commit erneut bereitgestellt werden.

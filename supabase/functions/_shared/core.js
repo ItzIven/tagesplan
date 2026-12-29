@@ -6,7 +6,7 @@
 
 export const TZ = 'Europe/Berlin';
 export const DEFAULT_STATE = 'MV';
-export const CORE_VERSION = 6;
+export const CORE_VERSION = 7;
 
 // ───────────────────────── Datum & Zeit ─────────────────────────
 
@@ -218,12 +218,12 @@ export function guessCategory(title) {
 //                 done, doneDates:{ 'YYYY-MM-DD': true },
 //                 // nur bei iCloud-Terminen: cat (eigene Wahl), note, hidden, dupDone }
 // google (Server, Inhalt aus iCloud): { calendarId, eventId, title, description, date, endDate, allDay, start, end,
-//                    path, guessCat, gone, match:null|'same'|'overlap', dup:{key,text}|null }
+//                    calendarName, path, guessCat, gone, match:null|'same'|'overlap', dup:{key,text}|null }
 
 const OVERRIDE_FIELDS = ['title', 'cat', 'date', 'allDay', 'start', 'end', 'note'];
 
 /** Feldweises Zusammenführen einer Zeile zu effektiven Einträgen (0, 1 oder 2: iCloud-Termin + Doppelt-Hinweis). */
-export function effectiveEntries(row, { showHidden = false } = {}) {
+export function effectiveEntries(row, { showHidden = false, calCats = {} } = {}) {
   if (!row || row.deleted) return [];
   const d = row.data || {};
   const g = row.google;
@@ -239,7 +239,17 @@ export function effectiveEntries(row, { showHidden = false } = {}) {
     }];
   }
   if (g.gone || !isYmd(g.date)) return [];
-  const cat = CATS.includes(d.cat) ? d.cat : (CATS.includes(g.guessCat) ? g.guessCat : 'privat');
+  // Kategorie: eigene Wahl am Termin → feste Zuordnung des Kalenders → aus dem Titel geraten
+  const cat = [d.cat, calCats[g.calendarId], g.guessCat].find((c) => CATS.includes(c)) || 'privat';
+  if (g.type === 'reminder') {
+    if (d.hidden && !showHidden) return [];
+    return [{
+      id: row.id, source: 'reminder', kind: 'task', title: g.title || '(ohne Titel)', cat,
+      date: g.date, endDate: null, allDay: false, start: g.start || null, end: null,
+      note: d.note || '', repeat: null, exceptions: {}, done: false, doneDates: {}, locked: true, link: null,
+      hidden: !!d.hidden, calendarId: g.calendarId || null, calendarName: g.calendarName || null,
+    }];
+  }
   const out = [];
   if (g.dup && g.dup.text) {
     out.push({
@@ -257,7 +267,7 @@ export function effectiveEntries(row, { showHidden = false } = {}) {
       allDay: !!g.allDay, start: g.allDay ? null : g.start, end: g.allDay ? null : g.end,
       note: d.note || '', description: g.description || '', repeat: null, exceptions: {},
       done: false, doneDates: {}, locked: true, link: null, hidden: !!d.hidden,
-      calendarId: g.calendarId || null,
+      calendarId: g.calendarId || null, calendarName: g.calendarName || null,
     });
   }
   return out;
@@ -355,7 +365,8 @@ function segmentFor(o, s) {
 /** Effektive Einträge aus allen Zeilen */
 export function effectiveAll(rows, opts = {}) {
   const out = [];
-  for (const r of rows) for (const e of effectiveEntries(r, opts)) out.push(e);
+  const o = { calCats: calCatsOf(rows), ...opts };
+  for (const r of rows) for (const e of effectiveEntries(r, o)) out.push(e);
   return out;
 }
 
@@ -484,6 +495,7 @@ export function applyDone(row, taskId, date, done) {
     if (done) data.dupDone = dup.key; else delete data.dupDone;
     return data;
   }
+  if (row.google?.type === 'reminder') throw new Error('Bitte in der Erinnerungen-App abhaken, der Tagesplan liest sie nur.');
   if (row.google || data.kind !== 'task') throw new Error('Das ist keine Aufgabe');
   if (data.repeat && normRepeat(data.repeat)) {
     const dd = { ...(data.doneDates || {}) };
@@ -527,11 +539,22 @@ function pick3(b, l, r) {
   return out;
 }
 
-/** Gemeinsame Einstellungen (Bundesland) liegen als Zeile ohne kind in derselben Tabelle und gelten für App und Connector */
+/** Gemeinsame Einstellungen (Bundesland, Kategorie je Kalender) liegen als Zeile ohne kind in derselben Tabelle und gelten für App und Connector */
 export const SETTINGS_ID = '_settings';
 export function stateOf(rows) {
   const r = rows.find((x) => x.id === SETTINGS_ID && !x.deleted);
   return r && STATES[r.data?.state] ? r.data.state : DEFAULT_STATE;
+}
+/** Feste Zuordnung { calendarId: 'arbeit' | 'privat' } */
+export function calCatsOf(rows) {
+  const r = rows.find((x) => x.id === SETTINGS_ID && !x.deleted);
+  return r?.data?.calCats || {};
+}
+/** Kalender und Erinnerungslisten, die gerade Einträge haben: [{ id, name, reminders }] */
+export function calendarsOf(rows) {
+  const m = new Map();
+  for (const { google: g } of rows) if (g && !g.gone && g.calendarId) m.set(g.calendarId, { id: g.calendarId, name: g.calendarName || 'Kalender', reminders: g.type === 'reminder' });
+  return [...m.values()].sort((a, b) => a.reminders - b.reminders || a.name.localeCompare(b.name, 'de'));
 }
 
 function structuredCloneSafe(o) { return JSON.parse(JSON.stringify(o)); }
@@ -606,7 +629,7 @@ export function calEventToObj(ev, calendarId) {
   return {
     calendarId, eventId: ev.id, title: ev.summary || '(ohne Titel)',
     description: (ev.description || '').slice(0, 2000), date, endDate, allDay, start, end,
-    path: ev.path || null, recurringEventId: ev.recurringEventId || null,
+    path: ev.path || null, calendarName: ev.calendarName || null, recurringEventId: ev.recurringEventId || null,
   };
 }
 
