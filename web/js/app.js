@@ -2,13 +2,15 @@
 import * as C from './core.js';
 import * as S from './store.js';
 import * as Sync from './sync.js';
+import * as P from './plus.js';
 
 export const APP_VERSION = '__BUILD__';
 
 // ───────────── Einstellungen & Zustand ─────────────
 const SETTINGS_KEY = 'tp.settings.v1';
-const settings = Object.assign({ view: 'day', filter: 'alle', state: C.DEFAULT_STATE, showHidden: false }, safeJson(localStorage.getItem(SETTINGS_KEY)));
+const settings = Object.assign({ view: 'now', theme: 'orbit', filter: 'alle', state: C.DEFAULT_STATE, showHidden: false }, safeJson(localStorage.getItem(SETTINGS_KEY)));
 function saveSettings() { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); }
+if (!settings.v) { settings.v = 2; settings.view = 'now'; saveSettings(); } // erster Start mit dem Überblick
 function safeJson(s) { try { return JSON.parse(s) || {}; } catch { return {}; } }
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -18,7 +20,7 @@ const desk = matchMedia('(min-width: 900px)');
 
 const params = new URLSearchParams(location.search);
 let cursor = C.isYmd(params.get('date')) ? params.get('date') : C.berlinNow().date;
-if (['day', 'week', 'month', 'year'].includes(params.get('view'))) settings.view = params.get('view');
+if (['now', 'day', 'week', 'month', 'year'].includes(params.get('view'))) settings.view = params.get('view');
 let miniCursor = cursor.slice(0, 7) + '-01';
 let jumpToNow = true;
 let lastToday = C.berlinNow().date;
@@ -59,7 +61,8 @@ function render() {
   const effs = effsNow();
   renderHeader();
   document.body.dataset.view = settings.view;
-  if (settings.view === 'day') view.innerHTML = renderGrid([cursor], effs);
+  if (settings.view === 'now') view.innerHTML = renderNow(effs);
+  else if (settings.view === 'day') view.innerHTML = renderGrid([cursor], effs);
   else if (settings.view === 'week') view.innerHTML = renderGrid(weekDays(cursor), effs);
   else if (settings.view === 'month') view.innerHTML = renderMonth(effs);
   else view.innerHTML = renderYear(effs);
@@ -74,7 +77,7 @@ function weekDays(s) { const m = C.startOfWeek(s); return Array.from({ length: 7
 function renderHeader() {
   const v = settings.view;
   let t = '';
-  if (v === 'day') {
+  if (v === 'day' || v === 'now') {
     const hs = C.holidaysOn(cursor, settings.state);
     t = `${esc(desk.matches ? fmtDateLong(cursor) : fmtDateMid(cursor))}${hs.length ? `<small>${holidaysHtml(hs)}</small>` : ''}`;
   } else if (v === 'week') {
@@ -85,7 +88,7 @@ function renderHeader() {
   $('#title').innerHTML = t;
   for (const b of $$('[data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === v));
   for (const b of $$('[data-filter]')) b.setAttribute('aria-pressed', String(b.dataset.filter === settings.filter));
-  const isToday = (v === 'day' && cursor === C.berlinNow().date);
+  const isToday = ((v === 'day' || v === 'now') && cursor === C.berlinNow().date);
   $('#today').disabled = false;
   $('#today').style.opacity = isToday ? .6 : 1;
 }
@@ -186,6 +189,105 @@ function taskChip(t) {
   return `<div class="chip task ${t.cat}${t.done ? ' done' : ''}" data-k="${k}"><input type="checkbox" class="check" data-k="${k}" ${t.done ? 'checked' : ''}${t.source === 'reminder' ? ' disabled title="Bitte in der Erinnerungen-App abhaken"' : ''} aria-label="${esc(t.title)} erledigt"><span class="tt" data-open="task" data-k="${k}" style="overflow:hidden;text-overflow:ellipsis">${rem(t)}${esc(t.title)}</span></div>`;
 }
 
+// ───────────── Überblick: der Tag als 24-Stunden-Ring, Mittag oben, Mitternacht unten ─────────────
+const RING = 118, MID = 160;
+const polar = (min, r) => { const a = (min / 1440) * 2 * Math.PI + Math.PI / 2; return [MID + r * Math.cos(a), MID + r * Math.sin(a)]; };
+const xy = (min, r) => polar(min, r).map((n) => n.toFixed(2)).join(' ');
+function arc(a, b, r) {
+  if (b - a >= 1440) return `M${xy(0, r)}A${r} ${r} 0 1 1 ${xy(720, r)}A${r} ${r} 0 1 1 ${xy(0, r)}`;
+  return `M${xy(a, r)}A${r} ${r} 0 ${b - a > 720 ? 1 : 0} 1 ${xy(b, r)}`;
+}
+function ringHtml(day, now) {
+  const live = day.date === now.date;
+  let s = `<svg class="ring" viewBox="0 0 320 320" role="group" aria-label="Tagesring für ${esc(fmtDateLong(day.date))}"><circle class="track" cx="${MID}" cy="${MID}" r="${RING}"/>`;
+  for (let h = 0; h < 24; h++) s += `<path class="tick${h % 6 ? '' : ' big'}" d="M${xy(h * 60, 136)}L${xy(h * 60, h % 6 ? 140 : 143)}"/>`;
+  for (const h of [0, 6, 12, 18]) { const [x, y] = polar(h * 60, 152); s += `<text class="hr" x="${x.toFixed(1)}" y="${y.toFixed(1)}">${h}</text>`; }
+  for (const b of [...day.blocks].sort((x, y) => (y.endMin - y.startMin) - (x.endMin - x.startMin))) {
+    const { col, cols } = b.layout || { col: 0, cols: 1 };
+    const wide = 22 / cols, rad = RING + 11 - wide * (col + .5), pad = Math.min(3, (b.endMin - b.startMin) / 4);
+    s += `<path class="arc ${b.cat}${live && b.endMin <= now.minutes ? ' past' : ''}${live && b.startMin <= now.minutes && now.minutes < b.endMin ? ' on' : ''}" style="stroke-width:${(wide - (cols > 1 ? 1.5 : 0)).toFixed(1)}" d="${arc(b.startMin + pad, Math.max(b.endMin, b.startMin + 12) - pad, rad)}" data-k="${reg(b)}" data-open="block" role="button" tabindex="0" aria-label="${esc(`${b.title}, ${fmtTimeRange(b)}`)}"><title>${esc(`${b.title}, ${fmtTimeRange(b)}`)}</title></path>`;
+  }
+  if (live) { const [x, y] = polar(now.minutes, RING); s += `<path class="hand" d="M${xy(now.minutes, 96)}L${xy(now.minutes, 133)}"/><circle class="tip" cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="5"/>`; }
+  return s + '</svg>';
+}
+function ringCenter(day, now) {
+  if (day.date !== now.date) {
+    const min = Object.values(P.minutesByCat(day)).reduce((a, b) => a + b, 0), p = C.parseYmd(day.date);
+    return `<div class="clock">${p.d}.${p.m}.</div><div class="what">${esc(day.weekday)}</div><div class="sub">${min ? `${P.fmtDur(min)} verplant` : 'Noch nichts geplant'}</div>`;
+  }
+  const { current, next } = P.nowAndNext(day, now.minutes);
+  const clock = `<div class="clock">${esc(now.time)}</div>`;
+  if (current) return `${clock}<div class="what">${esc(current.title)}</div><div class="sub">${current.continues ? 'läuft bis morgen' : `noch ${P.fmtDur(current.endMin - now.minutes)}`}</div>`;
+  if (next) return `${clock}<div class="what">Frei</div><div class="sub">bis ${esc(next.start)}, noch ${P.fmtDur(next.startMin - now.minutes)}</div>`;
+  return `${clock}<div class="what">Frei</div><div class="sub">heute steht nichts mehr an</div>`;
+}
+function agendaRow(b, day) {
+  return `<button class="ag ${b.cat}" data-k="${reg(b)}" data-open="${b.kind === 'task' ? 'task' : 'block'}"><span class="at">${b.allDay ? 'ganzt.' : esc(b.start || '')}</span><span class="an">${esc(b.title)}</span>${day ? `<span class="ad">${esc(day)}</span>` : b.allDay || !b.end ? '' : `<span class="ad">bis ${esc(b.end)}</span>`}</button>`;
+}
+function renderNow(effs) {
+  const now = C.berlinNow(), live = cursor === now.date;
+  const day = C.buildDay(null, cursor, dayOpts(effs));
+  const box = (title, html, cls = '') => `<section class="panel ${cls}"><h3>${title}</h3>${html}</section>`;
+  const rest = day.blocks.filter((b) => !live || b.endMin > now.minutes);
+  let html = `<div class="over"><div class="dial"><div class="ringbox">${ringHtml(day, now)}<div class="center">${ringCenter(day, now)}</div></div>`;
+  if (day.allDayBlocks.length) html += `<div class="allchips">${day.allDayBlocks.map((b) => `<button class="chip ${b.cat}" data-k="${reg(b)}" data-open="block">${esc(b.title)}</button>`).join('')}</div>`;
+  html += '</div><div class="panels">';
+
+  // Liegengebliebenes
+  const late = live ? P.overdueTasks(effs, now.date).filter((t) => settings.filter === 'alle' || t.cat === settings.filter) : [];
+  if (late.length) html += box('Liegen geblieben', `<div class="rows">${late.slice(0, 5).map((t) => { const o = C.makeOccurrence(t, t.date), k = reg({ ...o, segDate: o.date }); return `<div class="late ${t.cat}"><input type="checkbox" class="check" data-k="${k}" aria-label="${esc(t.title)} erledigt"><button class="lt" data-k="${k}" data-open="task">${esc(t.title)}<small>${esc(fmtDateShort(t.date))}</small></button><button class="mini-btn" data-move="${esc(t.id)}">Auf heute</button></div>`; }).join('')}</div>${late.length > 5 ? `<p class="muted">und ${late.length - 5} weitere</p>` : ''}`);
+
+  // Aufgaben
+  const tasks = [...day.blocks.flatMap((b) => b.tasks), ...day.looseTasks];
+  const open = tasks.filter((t) => !t.done).length;
+  html += box(live ? 'Aufgaben heute' : 'Aufgaben', tasks.length ? `<ul class="tasks todaylist">${tasks.map((t) => taskLi(t).replace('class="task', `class="task ${t.cat}`)).join('')}</ul>${open ? '' : '<p class="muted">Alles erledigt.</p>'}` : '<p class="empty">Keine Aufgaben. Über + kannst du eine anlegen.</p>');
+
+  // Ablauf und freie Zeit
+  const slots = P.freeSlots(day, { from: live ? Math.max(8 * 60, Math.ceil(now.minutes / 15) * 15) : 8 * 60 });
+  html += box(live ? 'Heute noch' : 'Ablauf', `<div class="rows">${rest.length ? rest.map((b) => agendaRow(b)).join('') : '<p class="empty">Keine Termine mit Uhrzeit.</p>'}</div>${slots.length ? `<div class="freeslots"><span class="muted">Freie Zeit:</span>${slots.map(([a, b]) => `<button class="mini-btn" data-free="${a}-${b}">${C.fromMin(a)}–${C.fromMin(b)}</button>`).join('')}</div>` : ''}`);
+
+  // Die nächsten Tage
+  const soon = [];
+  for (let i = 1; i <= 14 && soon.length < 6; i++) {
+    const d = C.addDays(cursor, i), m = C.buildDay(null, d, dayOpts(effs));
+    for (const b of [...m.allDayBlocks.filter((x) => x.date === d), ...m.blocks.filter((x) => !x.continued)]) if (soon.length < 6) soon.push(agendaRow(b, i === 1 && live ? 'morgen' : fmtDateShort(d)));
+  }
+  html += box('Demnächst', `<div class="rows">${soon.join('') || '<p class="empty">In den nächsten zwei Wochen ist nichts geplant.</p>'}</div>`);
+
+  // Wochenbilanz
+  const week = weekDays(cursor).map((d) => ({ d, m: P.minutesByCat(C.buildDay(null, d, dayOpts(effs))) }));
+  const sum = (c) => week.reduce((n, x) => n + x.m[c], 0);
+  const top = Math.max(480, ...week.map((x) => C.CATS.reduce((n, c) => n + x.m[c], 0)));
+  const ORDER = ['arbeit', 'sport', 'privat'];
+  html += box(`Woche ${C.isoWeek(cursor)}`, `<div class="bars" aria-hidden="true">${week.map((x) => `<button class="bar${x.d === cursor ? ' sel' : ''}" data-day="${x.d}" tabindex="-1"><span class="col">${ORDER.map((c) => (x.m[c] ? `<i class="${c}" style="height:${(x.m[c] / top * 100).toFixed(1)}%"></i>` : '')).join('')}</span>${C.WEEKDAYS_SHORT[C.weekday(x.d) - 1]}</button>`).join('')}</div><div class="sums">${ORDER.map((c) => `<span class="${c}"><b>${esc((sum(c) / 60).toLocaleString('de-DE', { maximumFractionDigits: 1 }))} Std.</b> ${C.CAT_NAMES[c]}</span>`).join('')}</div>`, 'week');
+  return html + '</div></div>';
+}
+function moveToToday(id) {
+  const row = S.get(id); if (!row) return;
+  const old = row.data;
+  S.put(id, { ...old, date: C.berlinNow().date }, { deleted: row.deleted });
+  toast(`„${old.title}“ steht jetzt bei heute.`, 'Rückgängig', () => { const cur = S.get(id); if (cur) S.put(id, { ...cur.data, date: old.date }, { deleted: cur.deleted }); });
+}
+
+// Suche
+let hits = [];
+function openSearch() { $('#sr-q').value = ''; renderHits(); $('#search').showModal(); setTimeout(() => $('#sr-q').focus(), 50); }
+function renderHits() {
+  const q = $('#sr-q').value, today = C.berlinNow().date;
+  hits = P.searchEntries(effsNow(), q, today, { state: settings.state });
+  if (!q.trim()) { $('#sr-list').innerHTML = '<p class="empty">Durchsucht Titel, Notizen und Orte.</p>'; return; }
+  if (!hits.length) { $('#sr-list').innerHTML = `<p class="empty">Nichts gefunden für „${esc(q.trim())}“.</p>`; return; }
+  let past = false, html = '<div class="rows">';
+  hits.forEach((h, i) => {
+    if (h.date < today && !past) { past = true; html += '</div><h3 class="sr-past">Vergangen</h3><div class="rows">'; }
+    html += `<button class="ag ${h.e.cat}" data-hit="${i}"><span class="at">${h.e.allDay ? 'ganzt.' : esc(h.e.start || (h.e.kind === 'task' ? 'Aufg.' : ''))}</span><span class="an">${esc(h.e.title)}${h.more ? `<small>und ${h.more} weitere</small>` : ''}</span><span class="ad">${esc(fmtDateShort(h.date))}${h.date.slice(0, 4) !== today.slice(0, 4) ? ` ${h.date.slice(0, 4)}` : ''}</span></button>`;
+  });
+  $('#sr-list').innerHTML = html + '</div>';
+}
+$('#sr-q').addEventListener('input', renderHits);
+$('#sr-list').addEventListener('click', (e) => { const b = e.target.closest('[data-hit]'); if (b) { $('#search').close(); setView('day', hits[+b.dataset.hit].date); } });
+$('#sr-q').addEventListener('keydown', (e) => { if (e.key === 'Enter' && hits[0]) { e.preventDefault(); $('#search').close(); setView('day', hits[0].date); } });
+
 // Monat
 function renderMonth(effs) {
   const now = C.berlinNow().date;
@@ -220,7 +322,7 @@ function renderYear(effs) {
   const y = +cursor.slice(0, 4);
   const now = C.berlinNow().date;
   let html = '<div class="year">';
-  html += `<div class="ylegend"><span><i style="background:var(--hol-free)"></i>Feiertag in ${esc(C.STATES[settings.state])}</span><span><i style="background:var(--hol-other)"></i>nur in anderen Ländern</span><span><i style="background:var(--hol-none)"></i>kein gesetzl. Feiertag</span><span><i style="background:var(--arbeit)"></i>Arbeit</span><span><i style="background:var(--privat)"></i>Privat</span></div>`;
+  html += `<div class="ylegend"><span><i style="background:var(--hol-free)"></i>Feiertag in ${esc(C.STATES[settings.state])}</span><span><i style="background:var(--hol-other)"></i>nur in anderen Ländern</span><span><i style="background:var(--hol-none)"></i>kein gesetzl. Feiertag</span>${C.CATS.map((c) => `<span><i style="background:var(--${c})"></i>${C.CAT_NAMES[c]}</span>`).join('')}</div>`;
   for (let mo = 1; mo <= 12; mo++) {
     const first = C.ymd(y, mo, 1);
     html += `<div class="ymonth"><h3 data-gomonth="${first}" role="button" tabindex="0">${C.MONTHS[mo - 1]}</h3><div class="ygrid">${C.WEEKDAYS_SHORT.map((w) => `<div class="wd">${w[0]}</div>`).join('')}`;
@@ -262,6 +364,7 @@ function renderSidebar(effs) {
     html += `<button data-goto="${d}" class="${d.slice(0, 7) !== miniCursor.slice(0, 7) ? 'out' : ''}${d === now ? ' today' : ''}${d === cursor ? ' sel' : ''}${free ? ' hfree' : ''}" title="${esc(m.holidays.map(holTitle).join('\n'))}">${C.parseYmd(d).d}${has ? '<span class="mdot"></span>' : ''}</button>`;
   }
   html += '</div></section>';
+  if (settings.view === 'now') { sb.innerHTML = html; return; } // Aufgaben stehen schon im Überblick
   const tm = C.buildDay(null, now, dayOpts(effs));
   const tasks = [...tm.blocks.flatMap((b) => b.tasks.map((t) => ({ t, in: b.title }))), ...tm.looseTasks.map((t) => ({ t, in: null }))];
   html += `<section><h4>Aufgaben heute</h4>${holidaysHtml(tm.holidays)}<div class="todaylist">`;
@@ -294,13 +397,14 @@ function scrollToNow() {
 function tickNow() {
   const now = C.berlinNow();
   if (now.date !== lastToday) { lastToday = now.date; render(); return; }
+  if (settings.view === 'now' && cursor === now.date) { render(); return; }
   for (const l of $$('.nowline')) l.style.top = `calc(${now.minutes / 60} * var(--hh))`;
 }
 
 // ───────────── Navigation ─────────────
 function go(delta) {
   const v = settings.view;
-  if (v === 'day') cursor = C.addDays(cursor, delta);
+  if (v === 'day' || v === 'now') cursor = C.addDays(cursor, delta);
   else if (v === 'week') cursor = C.addDays(cursor, 7 * delta);
   else if (v === 'month') cursor = C.addMonths(cursor.slice(0, 7) + '-01', delta);
   else cursor = C.addMonths(cursor, 12 * delta);
@@ -322,6 +426,7 @@ $('#today').addEventListener('click', goToday);
 for (const b of $$('[data-view]')) b.addEventListener('click', () => setView(b.dataset.view));
 for (const b of $$('[data-filter]')) b.addEventListener('click', () => { settings.filter = b.dataset.filter; saveSettings(); render(); });
 for (const b of $$('[data-action="menu"]')) b.addEventListener('click', openMenu);
+for (const b of $$('[data-action="search"]')) b.addEventListener('click', openSearch);
 $('#add').addEventListener('click', () => openNew({}));
 
 // Klicks im Inhalt (Delegation)
@@ -330,8 +435,14 @@ function onContentClick(e) {
   if (chk) { e.stopPropagation(); const seg = segIndex.get(chk.dataset.k); if (seg) toggleDone(seg, chk.checked); return; }
   const mini = e.target.closest('[data-mini]');
   if (mini) { miniCursor = C.addMonths(miniCursor, +mini.dataset.mini); render(); return; }
+  const mv = e.target.closest('[data-move]');
+  if (mv) { moveToToday(mv.dataset.move); return; }
+  const free = e.target.closest('[data-free]');
+  if (free) { const [a, b] = free.dataset.free.split('-').map(Number); openNew({ date: cursor, start: C.fromMin(a), end: C.fromMin(Math.min(b, a + 60)) }); return; }
   const goto = e.target.closest('[data-goto]');
   if (goto) { setView('day', goto.dataset.goto); return; }
+  const dy = e.target.closest('[data-day]');
+  if (dy) { cursor = dy.dataset.day; render(); return; }
   const gm = e.target.closest('[data-gomonth]');
   if (gm) { setView('month', gm.dataset.gomonth); return; }
   const open = e.target.closest('[data-open]');
@@ -365,6 +476,8 @@ document.addEventListener('keydown', (e) => {
   else if (key === 'ArrowRight') go(1);
   else if (key === 't' || key === 'h') goToday();
   else if (key === 'n' || key === '+') openNew({});
+  else if (key === '/' || key === 's') { e.preventDefault(); openSearch(); }
+  else if (key === '0' || key === 'u') setView('now');
   else if (key === '1' || key === 'd') setView('day');
   else if (key === '2' || key === 'w') setView('week');
   else if (key === '3' || key === 'm') setView('month');
@@ -388,7 +501,7 @@ function openDetails(seg) {
   const dlg = $('#details');
   $('#dt-title').textContent = seg.title;
   const tasks = seg.tasks || [];
-  let html = `<div class="muted">${esc(fmtDateLong(seg.segDate || seg.date))} · ${esc(fmtTimeRange(seg))} · <b style="color:var(--${seg.cat})">${seg.cat === 'arbeit' ? 'Arbeit' : 'Privat'}</b>${seg.recurring ? ' · wiederkehrend' : ''}</div>`;
+  let html = `<div class="muted">${esc(fmtDateLong(seg.segDate || seg.date))} · ${esc(fmtTimeRange(seg))} · <b style="color:var(--${seg.cat})">${C.CAT_NAMES[seg.cat]}</b>${seg.recurring ? ' · wiederkehrend' : ''}</div>`;
   if (seg.overlap) html += `<div class="notice" style="border-color:var(--overlap);color:var(--overlap)">⚠ Überschneidet sich mit: ${esc(seg.overlapWith.join(', '))}</div>`;
   if (seg.source === 'google') html += `<div class="notice google">Aus dem iCloud-Kalender${seg.calendarName ? ` „${esc(seg.calendarName)}“` : ''}.</div>`;
   if (seg.description) html += `<div class="notice" style="white-space:pre-wrap">${esc(seg.description)}</div>`;
@@ -453,6 +566,25 @@ for (const el of $$('[data-close]')) el.addEventListener('click', () => el.close
 for (const d of $$('dialog')) d.addEventListener('close', () => $$('.toast', d).forEach((t) => document.body.appendChild(t)));
 for (const d of $$('dialog')) d.addEventListener('click', (e) => { if (e.target === d) d.close(); });
 
+// Schnelleingabe füllt das Formular darunter live aus; was sie nicht nennt, bleibt wie vorbelegt
+let quickBase = null;
+$('#ed-quick').addEventListener('focus', () => { if (!$('#ed-quick').value) quickBase = { date: $('#ed-date').value }; });
+$('#ed-quick').addEventListener('input', () => {
+  const text = $('#ed-quick').value;
+  if (!text.trim()) return;
+  const today = C.berlinNow().date, f = P.parseQuick(text, today);
+  const named = f.date !== today || /heute/i.test(text);
+  ed.kind = f.kind; ed.cat = f.cat; ed.wdays = f.repeat?.weekdays.slice() || [];
+  $('#ed-name').value = f.title;
+  $('#ed-date').value = named || f.repeat ? f.date : (quickBase?.date || f.date);
+  $('#ed-allday').checked = f.allDay;
+  $('#ed-start').value = f.start || '';
+  $('#ed-end').value = f.end || '';
+  $('#ed-freq').value = f.repeat?.freq || '';
+  $('#ed-err').textContent = '';
+  syncEditorUi();
+});
+
 function syncEditorUi() {
   const locked = ed.row && ed.row.google;
   for (const b of $$('#ed-kind [data-kind]')) b.setAttribute('aria-pressed', String(b.dataset.kind === ed.kind));
@@ -478,7 +610,7 @@ function syncEditorUi() {
 
 function openNew(preset) {
   const now = C.berlinNow();
-  const date = preset.date || (settings.view === 'day' || settings.view === 'week' ? (settings.view === 'week' && weekDays(cursor).includes(now.date) ? now.date : cursor) : (cursor.slice(0, 7) === now.date.slice(0, 7) ? now.date : cursor));
+  const date = preset.date || (['now', 'day', 'week'].includes(settings.view) ? (settings.view === 'week' && weekDays(cursor).includes(now.date) ? now.date : cursor) : (cursor.slice(0, 7) === now.date.slice(0, 7) ? now.date : cursor));
   let start = preset.start, end = preset.end;
   if (start === undefined) {
     const h = date === now.date ? Math.min(23, Math.floor(now.minutes / 60) + 1) : 9;
@@ -486,10 +618,12 @@ function openNew(preset) {
   }
   ed.seg = null; ed.row = null; ed.isNew = true;
   ed.kind = preset.kind || 'block';
-  ed.cat = preset.cat || (settings.filter === 'arbeit' ? 'arbeit' : 'privat');
+  ed.cat = preset.cat || (settings.filter === 'alle' ? 'privat' : settings.filter);
   ed.wdays = [];
   $('#ed-title').textContent = 'Neuer Eintrag';
-  $('#ed-name').value = '';
+  $('#ed-name').value = preset.title || '';
+  $('#ed-quick').value = '';
+  $('#ed-quick-wrap').classList.remove('hidden');
   $('#ed-date').value = date;
   $('#ed-allday').checked = !!preset.allDay;
   $('#ed-start').value = start || '';
@@ -507,7 +641,7 @@ function openNew(preset) {
   $('#ed-err').textContent = '';
   syncEditorUi();
   ed.dlg.showModal();
-  setTimeout(() => $('#ed-name').focus(), 50);
+  setTimeout(() => $('#ed-quick').focus(), 50);
 }
 
 function setLocked(locked) {
@@ -522,6 +656,7 @@ function openEditor(seg) {
     openDupHint(seg);
     return;
   }
+  $('#ed-quick-wrap').classList.add('hidden');
   ed.seg = seg; ed.row = JSON.parse(JSON.stringify(row)); ed.isNew = false; // Stand beim Öffnen
   const d = row.data || {};
   const google = row.google;
@@ -715,7 +850,7 @@ function calendarsHtml() {
   const opt = (v, t, cur) => `<option value="${v}"${v === cur ? ' selected' : ''}>${t}</option>`;
   return `<section><h4 style="margin:0 0 8px;font-size:13px;color:var(--muted)">Kalender zuordnen</h4><div class="menu-list">${cals.map((c) => {
     const cur = cats[c.id] || '';
-    return `<label class="f">${esc(c.reminders ? `Erinnerungen: ${c.name}` : c.name)} <select data-cal="${esc(c.id)}">${opt('', 'Automatisch (nach Titel)', cur)}${opt('privat', 'Privat', cur)}${opt('arbeit', 'Arbeit', cur)}</select></label>`;
+    return `<label class="f">${esc(c.reminders ? `Erinnerungen: ${c.name}` : c.name)} <select data-cal="${esc(c.id)}">${opt('', 'Automatisch (nach Titel)', cur)}${C.CATS.map((k) => opt(k, C.CAT_NAMES[k], cur)).join('')}</select></label>`;
   }).join('')}</div><p class="muted" style="margin:8px 0 0">Eine Auswahl direkt am Termin geht vor.</p></section>`;
 }
 function openMenu() {
@@ -725,13 +860,15 @@ function openMenu() {
     <section><h4 style="margin:0 0 8px;font-size:13px;color:var(--muted)">Sicherung</h4>
       <div class="menu-list"><button class="btn" id="mn-export">Export als JSON-Datei</button><button class="btn" id="mn-import">Import aus JSON-Datei</button></div></section>
     <section><h4 style="margin:0 0 8px;font-size:13px;color:var(--muted)">Anzeige</h4>
+      <label class="f">Design <select id="mn-theme"><option value="orbit"${settings.theme !== 'ruhig' ? ' selected' : ''}>Orbit (neu)</option><option value="ruhig"${settings.theme === 'ruhig' ? ' selected' : ''}>Ruhig (bisher)</option></select></label>
       <label class="f">Bundesland für Feiertage <select id="mn-state">${Object.entries(C.STATES).map(([k, v]) => `<option value="${k}"${k === settings.state ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
       <label class="switch"><input type="checkbox" id="mn-hidden" ${settings.showHidden ? 'checked' : ''}> Ausgeblendete iCloud-Termine zeigen</label>
       <div class="muted" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px"><span class="hol free">Feiertag (${esc(C.STATES[settings.state])})</span><span class="hol other">nur andere Länder</span><span class="hol none">kein gesetzlicher Feiertag</span></div></section>
     ${calendarsHtml()}
     <section id="menu-reminders"></section>
-    <section class="muted">Version ${esc(APP_VERSION)} · <button class="btn ghost" id="mn-update" style="height:auto;padding:0;border:0;text-decoration:underline">Nach Update suchen</button><br>Tastatur: ← → blättern, T heute, N neu, D/W/M/J Ansicht</section>`;
+    <section class="muted">Version ${esc(APP_VERSION)} · <button class="btn ghost" id="mn-update" style="height:auto;padding:0;border:0;text-decoration:underline">Nach Update suchen</button><br>Tastatur: ← → blättern, T heute, N neu, S suchen, U/D/W/M/J Ansicht</section>`;
   Sync.renderMenu($('#menu-sync'));
+  $('#mn-theme').onchange = (e) => { settings.theme = e.target.value; saveSettings(); applyTheme(); render(); };
   Sync.renderReminders($('#menu-reminders'));
   for (const el of $$('[data-cal]', body)) el.onchange = () => {
     const old = S.get(C.SETTINGS_ID)?.data || {}, calCats = { ...(old.calCats || {}) };
@@ -777,6 +914,11 @@ export function toast(msg, actionLabel, action) {
   ($$('dialog').filter((d) => d.open).pop() || document.body).appendChild(el);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.remove(), actionLabel ? 6000 : 3500);
+}
+
+function applyTheme() {
+  document.documentElement.dataset.theme = settings.theme === 'ruhig' ? 'ruhig' : 'orbit';
+  $('meta[name="theme-color"]').content = settings.theme === 'ruhig' ? '#0e1116' : '#0b0e24';
 }
 
 // ───────────── Start ─────────────

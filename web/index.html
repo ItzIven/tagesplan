@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+<script src="js/theme.js"></script>
 <div id="app">
   <header class="topbar">
     <div class="tb-row">
@@ -26,17 +27,19 @@
       <button class="icon-btn" id="next" aria-label="Weiter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
       <button class="btn" id="today">Heute</button>
       <div class="seg desk-only" id="views-desk" role="group" aria-label="Ansicht">
-        <button data-view="day">Tag</button><button data-view="week">Woche</button><button data-view="month">Monat</button><button data-view="year">Jahr</button>
+        <button data-view="now">Überblick</button><button data-view="day">Tag</button><button data-view="week">Woche</button><button data-view="month">Monat</button><button data-view="year">Jahr</button>
       </div>
       <div class="seg filter desk-only" data-filter-group role="group" aria-label="Filter">
-        <button data-filter="alle">Alle</button><button data-filter="privat">Privat</button><button data-filter="arbeit">Arbeit</button>
+        <button data-filter="alle">Alle</button><button data-filter="privat">Privat</button><button data-filter="sport">Sport</button><button data-filter="arbeit">Arbeit</button>
       </div>
+      <button class="icon-btn desk-only" data-action="search" aria-label="Suchen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>
       <button class="icon-btn desk-only" data-action="menu" aria-label="Menü"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
     </div>
     <div class="tb-row mob-only">
       <div class="seg filter grow" data-filter-group role="group" aria-label="Filter" style="display:flex">
-        <button data-filter="alle" style="flex:1">Alle</button><button data-filter="privat" style="flex:1">Privat</button><button data-filter="arbeit" style="flex:1">Arbeit</button>
+        <button data-filter="alle" style="flex:1">Alle</button><button data-filter="privat" style="flex:1">Privat</button><button data-filter="sport" style="flex:1">Sport</button><button data-filter="arbeit" style="flex:1">Arbeit</button>
       </div>
+      <button class="icon-btn" data-action="search" aria-label="Suchen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button>
       <button class="icon-btn" data-action="menu" aria-label="Menü"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
     </div>
     <div class="statusline" id="status"></div>
@@ -48,6 +51,7 @@
   </div>
 
   <nav class="bottombar" id="views-mob" aria-label="Ansicht">
+    <button data-view="now"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a9 9 0 1 1-8.5 6"/><circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/></svg>Überblick</button>
     <button data-view="day"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h5"/></svg>Tag</button>
     <button data-view="week"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16M15 4v16"/></svg>Woche</button>
     <button data-view="month"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M3 15h18M9 10v10M15 10v10"/></svg>Monat</button>
@@ -63,12 +67,13 @@
       <button type="button" class="icon-btn" data-close aria-label="Schließen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <div class="dlg-body">
       <div class="notice google hidden" id="ed-google"></div>
+      <label class="f" id="ed-quick-wrap">Schnelleingabe <input type="text" id="ed-quick" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" maxlength="300" placeholder="Training morgen 18 bis 20 Uhr"></label>
       <div class="seg full" id="ed-kind" role="group" aria-label="Art">
         <button type="button" data-kind="block">Block (Zeitraum)</button><button type="button" data-kind="task">Aufgabe</button>
       </div>
       <label class="f">Titel <input type="text" id="ed-name" autocomplete="off" enterkeyhint="done" maxlength="200" required></label>
       <div class="seg full cat" id="ed-cat" role="group" aria-label="Kategorie">
-        <button type="button" data-cat="privat">Privat</button><button type="button" data-cat="arbeit">Arbeit</button>
+        <button type="button" data-cat="privat">Privat</button><button type="button" data-cat="sport">Sport</button><button type="button" data-cat="arbeit">Arbeit</button>
       </div>
       <label class="f">Datum <input type="date" id="ed-date" required></label>
       <label class="switch"><input type="checkbox" id="ed-allday"> Ganztägig</label>
@@ -113,6 +118,15 @@
         <button type="button" class="btn" data-scope="all">Alle Termine</button>
         <button type="button" class="btn ghost" data-scope="">Abbrechen</button>
       </div></div>
+  </div>
+</dialog>
+
+<!-- Suche -->
+<dialog id="search" aria-label="Suchen">
+  <div class="dlg">
+    <div class="dlg-head"><label class="f grow"><span class="sr">Suchbegriff</span><input type="text" id="sr-q" autocomplete="off" enterkeyhint="search" placeholder="Termin oder Aufgabe suchen"></label>
+      <button type="button" class="icon-btn" data-close aria-label="Schließen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="dlg-body" id="sr-list" aria-live="polite"></div>
   </div>
 </dialog>
 

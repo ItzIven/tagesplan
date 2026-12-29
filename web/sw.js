@@ -3,8 +3,8 @@
 const VERSION = '__BUILD__';
 const CACHE = 'tagesplan-' + VERSION;
 const ASSETS = [
-  './', 'index.html', 'oauth.html', 'css/app.css', 'js/app.js', 'js/core.js', 'js/store.js', 'js/sync.js', 'js/config.js', 'js/oauth.js',
-  'vendor/supabase.js', 'fonts/inter-latin-wght-normal.woff2', 'fonts/inter-latin-ext-wght-normal.woff2',
+  './', 'index.html', 'oauth.html', 'css/app.css', 'js/app.js', 'js/core.js', 'js/store.js', 'js/sync.js', 'js/config.js', 'js/oauth.js', 'js/plus.js', 'js/theme.js',
+  'vendor/supabase.js', 'fonts/inter-latin-wght-normal.woff2', 'fonts/inter-latin-ext-wght-normal.woff2', 'fonts/saira-latin-wght-normal.woff2',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];
 

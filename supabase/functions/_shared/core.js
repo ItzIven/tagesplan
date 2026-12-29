@@ -6,7 +6,7 @@
 
 export const TZ = 'Europe/Berlin';
 export const DEFAULT_STATE = 'MV';
-export const CORE_VERSION = 7;
+export const CORE_VERSION = 8;
 
 // ───────────────────────── Datum & Zeit ─────────────────────────
 
@@ -188,7 +188,8 @@ export function holidayLabel(h) {
 
 // ───────────────────────── Kategorien ─────────────────────────
 
-export const CATS = ['privat', 'arbeit'];
+export const CATS = ['privat', 'sport', 'arbeit'];
+export const CAT_NAMES = { privat: 'Privat', sport: 'Sport', arbeit: 'Arbeit' };
 const WORK_WORDS = [
   'arbeit', 'büro', 'buero', 'office', 'homeoffice', 'home office', 'home-office', 'meeting', 'besprechung',
   'notar', 'bank', 'kunde', 'kunden', 'mandant', 'mandat', 'call', 'telko', 'telefonkonferenz', 'konferenz',
@@ -198,15 +199,27 @@ const WORK_WORDS = [
 ];
 // Teilwörter, die auch in zusammengesetzten Wörtern zählen (z. B. „Teammeeting“, „Büroarbeit“)
 const WORK_PARTS = ['arbeit', 'büro', 'buero', 'meeting', 'besprechung', 'homeoffice', 'konferenz', 'schulung', 'projekt', 'kunden', 'mandant'];
-/** Kategorie aus dem Titel raten (nur beim ersten Übernehmen eines iCloud-Termins) */
+const SPORT_WORDS = [
+  'sport', 'tt', 'gym', 'fitness', 'laufen', 'joggen', 'lauf', 'yoga', 'padel', 'golf', 'tennis', 'bowlen', 'bowling', 'schwimmen',
+  'radfahren', 'radtour', 'wandern', 'skifahren', 'punktspiel', 'landesliga', 'pokal', 'spieltag', 'jugendtrainer', 'halle',
+];
+const SPORT_PARTS = ['training', 'tischtennis', 'turnier', 'fußball', 'volleyball', 'handball', 'basketball', 'badminton', 'meisterschaft', 'pokalspiel', 'landespokal'];
+const NOT_SPORT = /poker|skat|schach|e-?sport/;
+const wordsRe = (list) => new RegExp(`(^|[^\\p{L}])(${list.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})($|[^\\p{L}])`, 'u');
+const WORK_RE = wordsRe(WORK_WORDS), SPORT_RE = wordsRe(SPORT_WORDS);
+const guessed = new Map();
+/** Kategorie aus dem Titel raten */
 export function guessCategory(title) {
-  const t = String(title || '').toLowerCase();
-  if (WORK_PARTS.some((w) => t.includes(w))) return 'arbeit';
-  for (const w of WORK_WORDS) {
-    const re = new RegExp(`(^|[^\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'u');
-    if (re.test(t)) return 'arbeit';
+  const t = String(title || '').toLowerCase().normalize('NFC');
+  let c = guessed.get(t);
+  if (!c) {
+    if (WORK_PARTS.some((w) => t.includes(w)) || WORK_RE.test(t)) c = 'arbeit';
+    else if (!NOT_SPORT.test(t) && (SPORT_PARTS.some((w) => t.includes(w)) || SPORT_RE.test(t))) c = 'sport';
+    else c = 'privat';
+    if (guessed.size > 5000) guessed.clear();
+    guessed.set(t, c);
   }
-  return 'privat';
+  return c;
 }
 
 // ───────────────────────── Einträge ─────────────────────────
@@ -231,7 +244,7 @@ export function effectiveEntries(row, { showHidden = false, calCats = {} } = {})
     if (!d.kind || !isYmd(d.date)) return [];
     return [{
       id: row.id, source: 'app', kind: d.kind === 'task' ? 'task' : 'block',
-      title: d.title || '(ohne Titel)', cat: d.cat === 'arbeit' ? 'arbeit' : 'privat',
+      title: d.title || '(ohne Titel)', cat: CATS.includes(d.cat) ? d.cat : 'privat',
       date: d.date, endDate: null, allDay: !!d.allDay,
       start: d.allDay ? null : (d.start || null), end: d.allDay ? null : (d.end || null),
       note: d.note || '', repeat: normRepeat(d.repeat), exceptions: d.exceptions || {},
@@ -240,7 +253,7 @@ export function effectiveEntries(row, { showHidden = false, calCats = {} } = {})
   }
   if (g.gone || !isYmd(g.date)) return [];
   // Kategorie: eigene Wahl am Termin → feste Zuordnung des Kalenders → aus dem Titel geraten
-  const cat = [d.cat, calCats[g.calendarId], g.guessCat].find((c) => CATS.includes(c)) || 'privat';
+  const cat = [d.cat, calCats[g.calendarId]].find((c) => CATS.includes(c)) || guessCategory(g.title);
   if (g.type === 'reminder') {
     if (d.hidden && !showHidden) return [];
     return [{
@@ -545,7 +558,7 @@ export function stateOf(rows) {
   const r = rows.find((x) => x.id === SETTINGS_ID && !x.deleted);
   return r && STATES[r.data?.state] ? r.data.state : DEFAULT_STATE;
 }
-/** Feste Zuordnung { calendarId: 'arbeit' | 'privat' } */
+/** Feste Zuordnung { calendarId: 'arbeit' | 'sport' | 'privat' } */
 export function calCatsOf(rows) {
   const r = rows.find((x) => x.id === SETTINGS_ID && !x.deleted);
   return r?.data?.calCats || {};

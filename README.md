@@ -10,6 +10,7 @@ und übernimmt laufend Termine aus dem iCloud-Kalender. Regeln: [PRODUCT.md](PRO
 |---|---|
 | `web/` | Die App (HTML/CSS/JS ohne Build-Schritt, Service Worker, Manifest, Icons, Schrift und supabase-js lokal) |
 | `supabase/functions/_shared/core.js` | Gemeinsame Logik für App **und** Edge Functions (`web/js/core.js` ist ein Link darauf): Feiertage, Wiederholungen, Aufgaben→Blöcke, `buildDay`, `applyDone` |
+| `web/js/plus.js` | Schnelleingabe, Suche, Überblick (getestet in `tests/plus.test.mjs`) |
 | `supabase/migrations/` | Datenbank-Migrationen |
 | `supabase/functions/` | Edge Functions (`gcal-sync` = iCloud-Abgleich, `erinnerungen` = Empfang vom iPhone-Kurzbefehl, `tagesplan-mcp`) |
 | `docs/EINRICHTUNG.md` | Einrichtung Schritt für Schritt (Pages, Supabase, iCloud, Claude) |
