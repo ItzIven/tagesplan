@@ -13,7 +13,7 @@ const OVERLAP_MS = 10 * 1000;
 const PAGE = 1000;
 
 let sb = null;
-let ui = { render() {}, renderStatus() {}, toast() {} };
+let ui = { render() {}, renderStatus() {}, toast() {}, openMenu() {} };
 let user = null;
 let channel = null;
 let pushTimer = null;
@@ -22,6 +22,7 @@ let pulling = null;
 let epoch = 0;
 let state = { phase: 'local', error: null, lastOk: null, online: navigator.onLine, google: null };
 let retryDelay = 2000;
+let recovering = false; // über den Link „Passwort vergessen“ geöffnet
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const hm = (d) => { const b = C.berlinNow(new Date(d)); return b.date === C.berlinNow().date ? b.time : `${b.date.slice(8, 10)}.${b.date.slice(5, 7)}. ${b.time}`; };
@@ -32,6 +33,11 @@ export function currentUser() { return user; }
 export async function init(hooks) {
   ui = { ...ui, ...hooks };
   if (!window.supabase || !window.supabase.createClient) { state.phase = 'local'; state.error = 'Sync-Bibliothek nicht geladen'; ui.renderStatus(); return; }
+  const linkError = new URLSearchParams(location.hash.slice(1)).get('error_code');
+  if (linkError) {
+    history.replaceState(null, '', location.pathname + location.search);
+    ui.toast(linkError === 'otp_expired' ? 'Der Link ist abgelaufen oder wurde schon benutzt. Bitte neu anfordern.' : 'Der Link aus der E-Mail hat nicht funktioniert.');
+  }
   sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: AUTH_STORAGE_KEY },
     realtime: { params: { eventsPerSecond: 20 } },
@@ -46,6 +52,7 @@ export async function init(hooks) {
 
   sb.auth.onAuthStateChange((event, session) => {
     const u = session ? session.user : null;
+    if (event === 'PASSWORD_RECOVERY') { recovering = true; setTimeout(async () => { if (!user || user.id !== u?.id) await onUser(u); ui.openMenu(); }, 0); return; }
     if (event === 'TOKEN_REFRESHED' && u && user && u.id === user.id) return;
     if ((u && u.id) !== (user && user.id)) setTimeout(() => onUser(u), 0);
   });
@@ -272,11 +279,35 @@ export async function renderReminders(el) {
   };
 }
 
+/** Neues Passwort festlegen (nach „Passwort vergessen“ oder aus dem Menü) */
+function passwordForm(el) {
+  el.innerHTML = `<form id="np-form" class="menu-list" autocomplete="on">
+      <input type="email" autocomplete="username" value="${esc(user.email)}" readonly hidden>
+      <label class="f">Neues Passwort für ${esc(user.email)} <input type="password" id="np-pass" autocomplete="new-password" minlength="8" required></label>
+      <label class="f">Wiederholen <input type="password" id="np-again" autocomplete="new-password" minlength="8" required></label>
+      <button class="btn primary" type="submit">Passwort speichern</button><div class="err-text" id="np-err" role="alert"></div></form>`;
+  const err = el.querySelector('#np-err'), val = (id) => el.querySelector(id).value;
+  el.querySelector('#np-form').onsubmit = async (e) => {
+    e.preventDefault(); err.textContent = '';
+    if (val('#np-pass') !== val('#np-again')) { err.textContent = 'Die beiden Eingaben sind verschieden.'; return; }
+    const { error } = await sb.auth.updateUser({ password: val('#np-pass') });
+    if (error) {
+      err.textContent = /reauthentication/i.test(error.message) ? 'Zur Sicherheit bitte abmelden und „Passwort vergessen?“ benutzen.'
+        : /different from the old/i.test(error.message) ? 'Das ist dein bisheriges Passwort. Bitte ein anderes wählen.' : error.message;
+      return;
+    }
+    recovering = false;
+    renderMenu(el); ui.toast('Neues Passwort gespeichert.');
+  };
+}
+
 export function renderMenu(el) {
   if (!sb) { el.innerHTML = `<p class="err-text">Sync nicht verfügbar: ${esc(state.error || '')}</p>`; return; }
+  if (user && recovering) { passwordForm(el); return; }
   if (user) {
     el.innerHTML = `<p class="muted" style="margin:0 0 8px">Angemeldet als <b>${esc(user.email)}</b><br>Nutzer-ID: <code style="user-select:all">${esc(user.id)}</code></p>
-      <div class="menu-list"><button class="btn" id="sy-now">Jetzt synchronisieren</button><button class="btn danger" id="sy-out">Abmelden</button></div>`;
+      <div class="menu-list"><button class="btn" id="sy-now">Jetzt synchronisieren</button><button class="btn" id="sy-newpass">Passwort ändern</button><button class="btn danger" id="sy-out">Abmelden</button></div>`;
+    el.querySelector('#sy-newpass').onclick = () => passwordForm(el);
     el.querySelector('#sy-now').onclick = async () => { await kick(); ui.toast(state.phase === 'error' ? 'Sync-Fehler: ' + state.error : 'Synchronisiert.'); };
     el.querySelector('#sy-out').onclick = async () => {
       if (S.dirtyRows().length && !confirm('Es gibt noch nicht hochgeladene Änderungen. Trotzdem abmelden?')) return;
@@ -293,15 +324,26 @@ export function renderMenu(el) {
       <label class="f">E-Mail <input type="email" id="sy-mail" autocomplete="username" required></label>
       <label class="f">Passwort <input type="password" id="sy-pass" autocomplete="current-password" minlength="8" required></label>
       <div style="display:flex;gap:8px"><button class="btn primary" style="flex:1" type="submit">Anmelden</button><button class="btn" style="flex:1" type="button" id="sy-signup">Registrieren</button></div>
+      <button class="btn ghost" type="button" id="sy-forgot" style="border:0;text-decoration:underline">Passwort vergessen?</button>
       <div class="err-text" id="sy-err" role="alert"></div>
       <p class="muted" style="margin:0">Einträge, die du vorher auf diesem Gerät angelegt hast, werden nach der Anmeldung hochgeladen.</p></form>`;
   const err = el.querySelector('#sy-err');
   const creds = () => ({ email: el.querySelector('#sy-mail').value.trim(), password: el.querySelector('#sy-pass').value });
   el.querySelector('#sy-form').onsubmit = async (e) => {
-    e.preventDefault(); err.textContent = '';
+    e.preventDefault(); err.textContent = ''; err.style.color = '';
     const { error } = await sb.auth.signInWithPassword(creds());
     if (error) { err.textContent = error.message === 'Invalid login credentials' ? 'E-Mail oder Passwort falsch.' : error.message; return; }
     el.closest('dialog')?.close(); ui.toast('Angemeldet.');
+  };
+  el.querySelector('#sy-forgot').onclick = async (e) => {
+    const { email } = creds();
+    if (!el.querySelector('#sy-mail').checkValidity()) { err.textContent = 'Bitte zuerst oben deine E-Mail eingeben.'; return; }
+    e.target.disabled = true;
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    e.target.disabled = false;
+    err.style.color = error ? '' : 'var(--ok)';
+    err.textContent = error ? (/rate limit|security purposes/i.test(error.message) ? 'Zu viele Versuche. Bitte später noch einmal.' : error.message)
+      : 'Wenn es das Konto gibt, ist eine E-Mail unterwegs. Öffne den Link darin und leg ein neues Passwort fest.';
   };
   el.querySelector('#sy-signup').onclick = async () => {
     err.textContent = '';

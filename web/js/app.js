@@ -794,7 +794,7 @@ document.addEventListener('visibilitychange', () => {
 });
 setInterval(tickNow, 30 * 1000);
 render();
-Sync.init({ render, renderStatus, toast });
+Sync.init({ render, renderStatus, toast, openMenu: () => { if (!$('#menu').open) openMenu(); } });
 window.tagesplan = { render, C, S, Sync, settings }; // für Tests und Fehlersuche
 
 // Service Worker: neue Version wird beim nächsten Öffnen aktiv
