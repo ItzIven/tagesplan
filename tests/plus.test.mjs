@@ -53,7 +53,7 @@ const row = (id, data) => ({ id, data, google: null, deleted: false });
 const block = (id, title, start, end, x = {}) => row(id, { kind: 'block', title, cat: 'privat', date: TODAY, start, end, ...x });
 test('Überblick: jetzt, als Nächstes, freie Zeiten, Minuten', () => {
   const d = C.buildDay([block('a', 'A', '08:00', '10:00'), block('b', 'B', '09:00', '11:00'), block('c', 'C', '18:00', '23:30', { cat: 'sport' })], TODAY);
-  assert.deepEqual(P.minutesByCat(d), { privat: 180, sport: 330, arbeit: 0 });
+  assert.deepEqual(P.minutesByCat(d), { arbeit: 0, kawa: 0, sport: 330, privat: 180 });
   assert.deepEqual(P.freeSlots(d), [[660, 1080]]);
   assert.equal(P.nowAndNext(d, 570).current.title, 'B'); assert.equal(P.nowAndNext(d, 570).next.title, 'C');
   assert.equal(P.nowAndNext(d, 700).current, null); assert.equal(P.nowAndNext(d, 1420).next, null);
@@ -68,4 +68,14 @@ test('Suche: Umlaute, Serien einmal mit nächstem Termin, Kommendes zuerst', () 
 test('Liegengebliebene Aufgaben', () => {
   const t = (id, date, x = {}) => row(id, { kind: 'task', title: id, date, ...x });
   assert.deepEqual(P.overdueTasks(C.effectiveAll([t('alt', '2026-12-20'), t('fertig', '2026-12-20', { done: true }), t('uralt', '2025-01-01'), t('heute', TODAY), t('serie', '2026-12-01', { repeat: { freq: 'daily' } })]), TODAY).map((x) => x.id), ['alt']);
+});
+test('KaWa: im Titel, über den Kalendernamen, eigene Wahl geht vor', () => {
+  assert.equal(C.guessCategory('KaWa: Notartermin'), 'kawa'); assert.equal(C.guessCategory('Treffen GbR'), 'kawa'); assert.equal(C.guessCategory('Kawasaki abholen'), 'privat');
+  const g = (title, calendarName, data = {}) => ({ id: title, data, deleted: false, google: { calendarId: 'k', calendarName, eventId: title, title, date: TODAY, allDay: true } });
+  const cat = (r, calCats = {}) => C.effectiveEntries(r, { calCats })[0].cat;
+  assert.equal(cat(g('Besichtigung', 'KaWa')), 'kawa');
+  assert.equal(cat(g('KaWa Bankgespräch', 'Privat'), { k: 'privat' }), 'kawa');
+  assert.equal(cat(g('Besichtigung', 'Privat'), { k: 'privat' }), 'privat');
+  assert.equal(cat(g('KaWa Feier', 'KaWa', { cat: 'privat' })), 'privat');
+  assert.equal(P.parseQuick('Besichtigung morgen 15 Uhr #kawa', TODAY).cat, 'kawa');
 });

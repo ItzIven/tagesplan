@@ -29,7 +29,7 @@ export function parseQuick(input, today) {
   const hm = (h, mi) => (+h <= 24 && +(mi || 0) < 60 && +h * 60 + +(mi || 0) <= 1440 ? C.fromMin(+h * 60 + +(mi || 0)) : null);
 
   if (take('^\\s*(?:aufgabe|todo|to-do)\\s*:?(?=\\s)')) task = true;
-  if ((m = take(`#(privat|sport|arbeit)${R}`))) cat = m[1].toLowerCase();
+  if ((m = take(`#(arbeit|kawa|sport|privat)${R}`))) cat = m[1].toLowerCase();
   if (take(`${L}ganzt(?:ägig|ags)${R}`)) allDay = true;
 
   // Wiederholung

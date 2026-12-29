@@ -45,7 +45,7 @@ function makeServer(supabase: any) {
     inputSchema: z.object({
       date: ymd.optional().describe('Erster Tag als JJJJ-MM-TT; ohne Angabe heute (Europe/Berlin)'),
       days: z.number().int().min(1).max(2).default(1).describe('Anzahl Tage: 1 oder 2'),
-      filter: z.enum(['alle', 'privat', 'sport', 'arbeit']).default('alle'),
+      filter: z.enum(['alle', 'arbeit', 'kawa', 'sport', 'privat']).default('alle'),
     }),
     outputSchema: z.object({ timezone: z.string(), now: z.string(), filter: z.string(), last_calendar_sync: z.string().nullable(), days: z.array(Day) }),
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

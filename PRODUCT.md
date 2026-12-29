@@ -1,6 +1,6 @@
 # Produktregeln
 
-- **Zweck:** den Tag auf einen Blick zeigen: Arbeit, Sport, Privat, Aufgaben je Block. Der Überblick beantwortet zuerst: Was läuft gerade, was kommt, was ist offen? Ein Nutzer, iPhone und Rechner.
+- **Zweck:** den Tag auf einen Blick zeigen: Arbeit (Finanzamt), KaWa (GbR), Sport, Privat, Aufgaben je Block. Der Überblick beantwortet zuerst: Was läuft gerade, was kommt, was ist offen? Ein Nutzer, iPhone und Rechner.
 - **Eingabe bleibt in den Apple-Apps.** Termine und Erinnerungen werden dort angelegt, geändert und abgehakt, der Tagesplan liest nur.
 - **Supabase ist die zentrale Datenquelle.** Web-App, Claude-Connector, Widgets und weitere Ansichten lesen dieselben Daten über dieselbe Logik (`core.js`).
 - **Eigene Angaben gehen nie verloren.** Kategorie, Häkchen, Notiz und Ausblenden überstehen jeden Abgleich.

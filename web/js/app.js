@@ -258,8 +258,7 @@ function renderNow(effs) {
   const week = weekDays(cursor).map((d) => ({ d, m: P.minutesByCat(C.buildDay(null, d, dayOpts(effs))) }));
   const sum = (c) => week.reduce((n, x) => n + x.m[c], 0);
   const top = Math.max(480, ...week.map((x) => C.CATS.reduce((n, c) => n + x.m[c], 0)));
-  const ORDER = ['arbeit', 'sport', 'privat'];
-  html += box(`Woche ${C.isoWeek(cursor)}`, `<div class="bars" aria-hidden="true">${week.map((x) => `<button class="bar${x.d === cursor ? ' sel' : ''}" data-day="${x.d}" tabindex="-1"><span class="col">${ORDER.map((c) => (x.m[c] ? `<i class="${c}" style="height:${(x.m[c] / top * 100).toFixed(1)}%"></i>` : '')).join('')}</span>${C.WEEKDAYS_SHORT[C.weekday(x.d) - 1]}</button>`).join('')}</div><div class="sums">${ORDER.map((c) => `<span class="${c}"><b>${esc((sum(c) / 60).toLocaleString('de-DE', { maximumFractionDigits: 1 }))} Std.</b> ${C.CAT_NAMES[c]}</span>`).join('')}</div>`, 'week');
+  html += box(`Woche ${C.isoWeek(cursor)}`, `<div class="bars" aria-hidden="true">${week.map((x) => `<button class="bar${x.d === cursor ? ' sel' : ''}" data-day="${x.d}" tabindex="-1"><span class="col">${C.CATS.map((c) => (x.m[c] ? `<i class="${c}" style="height:${(x.m[c] / top * 100).toFixed(1)}%"></i>` : '')).join('')}</span>${C.WEEKDAYS_SHORT[C.weekday(x.d) - 1]}</button>`).join('')}</div><div class="sums">${C.CATS.map((c) => `<span class="${c}"><b>${esc((sum(c) / 60).toLocaleString('de-DE', { maximumFractionDigits: 1 }))} Std.</b> ${C.CAT_NAMES[c]}</span>`).join('')}</div>`, 'week');
   return html + '</div></div>';
 }
 function moveToToday(id) {
@@ -860,7 +859,7 @@ function openMenu() {
     <section><h4 style="margin:0 0 8px;font-size:13px;color:var(--muted)">Sicherung</h4>
       <div class="menu-list"><button class="btn" id="mn-export">Export als JSON-Datei</button><button class="btn" id="mn-import">Import aus JSON-Datei</button></div></section>
     <section><h4 style="margin:0 0 8px;font-size:13px;color:var(--muted)">Anzeige</h4>
-      <label class="f">Design <select id="mn-theme"><option value="orbit"${settings.theme !== 'ruhig' ? ' selected' : ''}>Orbit (neu)</option><option value="ruhig"${settings.theme === 'ruhig' ? ' selected' : ''}>Ruhig (bisher)</option></select></label>
+      <label class="f">Design <select id="mn-theme"><option value="orbit"${settings.theme !== 'ruhig' ? ' selected' : ''}>Neon (Schwarz, Grün, Blau)</option><option value="ruhig"${settings.theme === 'ruhig' ? ' selected' : ''}>Ruhig (bisher)</option></select></label>
       <label class="f">Bundesland für Feiertage <select id="mn-state">${Object.entries(C.STATES).map(([k, v]) => `<option value="${k}"${k === settings.state ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
       <label class="switch"><input type="checkbox" id="mn-hidden" ${settings.showHidden ? 'checked' : ''}> Ausgeblendete iCloud-Termine zeigen</label>
       <div class="muted" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px"><span class="hol free">Feiertag (${esc(C.STATES[settings.state])})</span><span class="hol other">nur andere Länder</span><span class="hol none">kein gesetzlicher Feiertag</span></div></section>
@@ -918,7 +917,7 @@ export function toast(msg, actionLabel, action) {
 
 function applyTheme() {
   document.documentElement.dataset.theme = settings.theme === 'ruhig' ? 'ruhig' : 'orbit';
-  $('meta[name="theme-color"]').content = settings.theme === 'ruhig' ? '#0e1116' : '#0b0e24';
+  $('meta[name="theme-color"]').content = settings.theme === 'ruhig' ? '#0e1116' : '#000000';
 }
 
 // ───────────── Start ─────────────

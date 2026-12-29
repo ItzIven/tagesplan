@@ -6,7 +6,7 @@
 
 export const TZ = 'Europe/Berlin';
 export const DEFAULT_STATE = 'MV';
-export const CORE_VERSION = 8;
+export const CORE_VERSION = 9;
 
 // ───────────────────────── Datum & Zeit ─────────────────────────
 
@@ -188,8 +188,8 @@ export function holidayLabel(h) {
 
 // ───────────────────────── Kategorien ─────────────────────────
 
-export const CATS = ['privat', 'sport', 'arbeit'];
-export const CAT_NAMES = { privat: 'Privat', sport: 'Sport', arbeit: 'Arbeit' };
+export const CATS = ['arbeit', 'kawa', 'sport', 'privat'];
+export const CAT_NAMES = { arbeit: 'Arbeit', kawa: 'KaWa', sport: 'Sport', privat: 'Privat' };
 const WORK_WORDS = [
   'arbeit', 'büro', 'buero', 'office', 'homeoffice', 'home office', 'home-office', 'meeting', 'besprechung',
   'notar', 'bank', 'kunde', 'kunden', 'mandant', 'mandat', 'call', 'telko', 'telefonkonferenz', 'konferenz',
@@ -208,12 +208,17 @@ const NOT_SPORT = /poker|skat|schach|e-?sport/;
 const wordsRe = (list) => new RegExp(`(^|[^\\p{L}])(${list.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})($|[^\\p{L}])`, 'u');
 const WORK_RE = wordsRe(WORK_WORDS), SPORT_RE = wordsRe(SPORT_WORDS);
 const guessed = new Map();
+const KAWA_RE = wordsRe(['kawa', 'gbr', 'egbr']);
+/** Nennt der Text die GbR ausdrücklich? */
+export const isKawa = (text) => KAWA_RE.test(String(text || '').toLowerCase());
+
 /** Kategorie aus dem Titel raten */
 export function guessCategory(title) {
   const t = String(title || '').toLowerCase().normalize('NFC');
   let c = guessed.get(t);
   if (!c) {
-    if (WORK_PARTS.some((w) => t.includes(w)) || WORK_RE.test(t)) c = 'arbeit';
+    if (isKawa(t)) c = 'kawa';
+    else if (WORK_PARTS.some((w) => t.includes(w)) || WORK_RE.test(t)) c = 'arbeit';
     else if (!NOT_SPORT.test(t) && (SPORT_PARTS.some((w) => t.includes(w)) || SPORT_RE.test(t))) c = 'sport';
     else c = 'privat';
     if (guessed.size > 5000) guessed.clear();
@@ -252,8 +257,8 @@ export function effectiveEntries(row, { showHidden = false, calCats = {} } = {})
     }];
   }
   if (g.gone || !isYmd(g.date)) return [];
-  // Kategorie: eigene Wahl am Termin → feste Zuordnung des Kalenders → aus dem Titel geraten
-  const cat = [d.cat, calCats[g.calendarId]].find((c) => CATS.includes(c)) || guessCategory(g.title);
+  // Kategorie: eigene Wahl am Termin → „KaWa“ im Titel → feste Zuordnung des Kalenders → Kalender heißt nach der GbR → aus dem Titel geraten
+  const cat = [d.cat, isKawa(g.title) && 'kawa', calCats[g.calendarId], isKawa(g.calendarName) && 'kawa'].find((c) => CATS.includes(c)) || guessCategory(g.title);
   if (g.type === 'reminder') {
     if (d.hidden && !showHidden) return [];
     return [{
@@ -558,7 +563,7 @@ export function stateOf(rows) {
   const r = rows.find((x) => x.id === SETTINGS_ID && !x.deleted);
   return r && STATES[r.data?.state] ? r.data.state : DEFAULT_STATE;
 }
-/** Feste Zuordnung { calendarId: 'arbeit' | 'sport' | 'privat' } */
+/** Feste Zuordnung { calendarId: Kategorie } */
 export function calCatsOf(rows) {
   const r = rows.find((x) => x.id === SETTINGS_ID && !x.deleted);
   return r?.data?.calCats || {};
