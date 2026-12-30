@@ -35,19 +35,21 @@ const Day = z.object({
   blocks: z.array(Block), tasks_without_block: z.array(Task), truncated: z.boolean().optional(),
 });
 
+const Countdown = z.object({ id: z.string(), title: z.string(), category: z.string(), date: z.string(), days_left: z.number() });
+
 // deno-lint-ignore no-explicit-any
 function makeServer(supabase: any, userId: string) {
   const server = new McpServer({ name: 'tagesplan', title: 'Tagesplan', version: '1.1.0' });
 
   server.registerTool('get_day', {
     title: 'Tag lesen',
-    description: 'Liest den Tagesplan für einen Tag oder bis zu 14 aufeinanderfolgende Tage: Feiertag, Blöcke mit ihren Aufgaben, Aufgaben ohne Block und den letzten iCloud-Abgleich. Zeiten in Europe/Berlin.',
+    description: 'Liest den Tagesplan für einen Tag oder bis zu 14 aufeinanderfolgende Tage: Feiertag, Blöcke mit ihren Aufgaben, Aufgaben ohne Block, den letzten iCloud-Abgleich und die Countdowns (höchstens 6, ab heute gezählt). Zeiten in Europe/Berlin.',
     inputSchema: z.object({
       date: ymd.optional().describe('Erster Tag als JJJJ-MM-TT; ohne Angabe heute (Europe/Berlin)'),
       days: z.number().int().min(1).max(14).default(1).describe('Anzahl Tage, 1 bis 14'),
       filter: z.enum(['alle', 'arbeit', 'kawa', 'sport', 'privat']).default('alle'),
     }),
-    outputSchema: z.object({ timezone: z.string(), now: z.string(), filter: z.string(), last_calendar_sync: z.string().nullable(), days: z.array(Day) }),
+    outputSchema: z.object({ timezone: z.string(), now: z.string(), filter: z.string(), last_calendar_sync: z.string().nullable(), days: z.array(Day), countdowns: z.array(Countdown) }),
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, async ({ date, days, filter }) => {
     const now = C.berlinNow();
@@ -56,10 +58,13 @@ function makeServer(supabase: any, userId: string) {
     const { data: st } = await supabase.from('tagesplan_google_status').select('last_success').maybeSingle();
     let sync = null;
     if (st?.last_success) { const b = C.isoToBerlin(st.last_success); sync = C.berlinISO(b.date, b.time); }
+    const countdowns = C.countdowns(C.effectiveAll(rows), now.date, { state: C.stateOf(rows) }).filter(({ o }) => filter === 'alle' || o.cat === filter).slice(0, 6)
+      .map(({ o, days }) => ({ id: o.id, title: String(o.title).slice(0, 90), category: o.cat, date: o.date, days_left: days }));
     // deno-lint-ignore no-explicit-any
     const build = (max: number): any => ({
       timezone: C.TZ, now: C.berlinISO(now.date, now.time), filter, last_calendar_sync: sync,
       days: Array.from({ length: days }, (_, i) => C.publicDay(rows, C.addDays(first, i), { filter, state: C.stateOf(rows) }, max)),
+      countdowns,
     });
     let out = build(160);
     if (size(out) > MAX_BYTES) out = build(50);

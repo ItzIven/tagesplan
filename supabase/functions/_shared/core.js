@@ -6,7 +6,7 @@
 
 export const TZ = 'Europe/Berlin';
 export const DEFAULT_STATE = 'MV';
-export const CORE_VERSION = 10;
+export const CORE_VERSION = 11;
 
 // ───────────────────────── Datum & Zeit ─────────────────────────
 
@@ -497,6 +497,29 @@ export function buildDay(rows, s, opts = {}) {
     holidays: holidaysOn(s, opts.state || DEFAULT_STATE),
     allDayBlocks, blocks, looseTasks, overlaps,
   };
+}
+
+// ───────────────────────── Countdown ─────────────────────────
+
+/** Einträge mit Countdown: nächster Termin ab heute, nächster zuerst. Mehrtägiges, das schon läuft, hat days = 0. */
+export function countdowns(effs, today, { state } = {}) {
+  const out = [];
+  for (const e of effs) {
+    if (!e.pin || (e.kind === 'task' && !e.repeat && e.done)) continue;
+    let o = null;
+    if (!e.repeat) { const x = makeOccurrence(e, e.date); if (x && (x.endDate > today ? x.endDate : x.date) >= today) o = x; }
+    else {
+      const cand = Object.keys(e.exceptions).filter((k) => isYmd(e.exceptions[k]?.date) && seriesOccursOn(e, k, state)).map((k) => makeOccurrence(e, k));
+      for (let i = 0, d = e.date > today ? e.date : today; i < 1500; i++, d = addDays(d, 1)) {
+        if (!seriesOccursOn(e, d, state)) continue;
+        const x = makeOccurrence(e, d);
+        if (x && x.date >= today && !x.done) { cand.push(x); break; }
+      }
+      o = cand.filter((x) => x && x.date >= today && !x.done).sort((a, b) => (a.date < b.date ? -1 : 1))[0] || null;
+    }
+    if (o) out.push({ o, days: Math.max(0, diffDays(today, o.date)) });
+  }
+  return out.sort((a, b) => a.days - b.days || a.o.title.localeCompare(b.o.title, 'de'));
 }
 
 // ───────────────────────── Neuer Eintrag über den Connector ─────────────────────────

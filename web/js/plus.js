@@ -1,6 +1,7 @@
 // Zusatzfunktionen der App: Schnelleingabe, Suche, Überblick (jetzt/als Nächstes, freie Zeiten, Wochenbilanz).
 // Reine Logik ohne Oberfläche.
 import * as C from './core.js';
+export { countdowns } from './core.js';
 
 // ───────────── Schnelleingabe ─────────────
 const WD = { montag: 1, mo: 1, dienstag: 2, di: 2, mittwoch: 3, mi: 3, donnerstag: 4, do: 4, freitag: 5, fr: 5, samstag: 6, sa: 6, sonnabend: 6, sonntag: 7, so: 7 };
@@ -135,26 +136,6 @@ export function nowAndNext(day, minutes) {
 export function overdueTasks(effs, today, days = 60) {
   const from = C.addDays(today, -days);
   return effs.filter((e) => e.kind === 'task' && e.source === 'app' && !e.repeat && !e.done && e.date < today && e.date >= from).sort((a, b) => (a.date < b.date ? -1 : 1));
-}
-/** Einträge mit Countdown: nächster Termin ab heute, nächster zuerst. Mehrtägiges, das schon läuft, hat days = 0. */
-export function countdowns(effs, today, { state } = {}) {
-  const out = [];
-  for (const e of effs) {
-    if (!e.pin || (e.kind === 'task' && !e.repeat && e.done)) continue;
-    let o = null;
-    if (!e.repeat) { const x = C.makeOccurrence(e, e.date); if (x && (x.endDate > today ? x.endDate : x.date) >= today) o = x; }
-    else {
-      const cand = Object.keys(e.exceptions).filter((k) => C.isYmd(e.exceptions[k]?.date) && C.seriesOccursOn(e, k, state)).map((k) => C.makeOccurrence(e, k));
-      for (let i = 0, d = e.date > today ? e.date : today; i < 1500; i++, d = C.addDays(d, 1)) {
-        if (!C.seriesOccursOn(e, d, state)) continue;
-        const x = C.makeOccurrence(e, d);
-        if (x && x.date >= today && !x.done) { cand.push(x); break; }
-      }
-      o = cand.filter((x) => x && x.date >= today && !x.done).sort((a, b) => (a.date < b.date ? -1 : 1))[0] || null;
-    }
-    if (o) out.push({ o, days: Math.max(0, C.diffDays(today, o.date)) });
-  }
-  return out.sort((a, b) => a.days - b.days || a.o.title.localeCompare(b.o.title, 'de'));
 }
 /** Überschneidungen ab jetzt für `days` Tage; wiederkehrend gleiche Paare nur einmal */
 export function conflicts(effs, today, minutes, { state, days = 14 } = {}) {
