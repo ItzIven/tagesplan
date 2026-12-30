@@ -8,6 +8,7 @@
 - **Row Level Security** auf allen Tabellen. Die Spalte `google` schreibt nur der Server.
 - **Abgleich starten** dürfen nur der Zeitplan (Schlüssel im Vault) und das Besitzerkonto (`TP_USER_ID`).
 - **Erinnerungen senden** darf nur, wer den Schlüssel aus der App hat. Er wird einmal angezeigt, nur als Hash gespeichert, gilt allein für diesen Import und verfällt, sobald ein neuer erzeugt wird. Einen Kurzbefehl mit Schlüssel nie teilen.
+- **Der Claude-Connector** kann lesen, Aufgaben abhaken und neue Einträge anlegen. Er hat kein Werkzeug zum Ändern oder Löschen und schreibt nie nach iCloud.
 - **OAuth-Apps** werden nur von Hand angelegt; die offene Selbstregistrierung in Supabase bleibt aus.
 - **Protokolle** enthalten keine Termininhalte.
 - `ICLOUD_BASE` ist nur für lokale Tests und wird im echten Projekt nie gesetzt.

@@ -6,7 +6,7 @@
 
 export const TZ = 'Europe/Berlin';
 export const DEFAULT_STATE = 'MV';
-export const CORE_VERSION = 9;
+export const CORE_VERSION = 10;
 
 // ───────────────────────── Datum & Zeit ─────────────────────────
 
@@ -234,6 +234,7 @@ export function guessCategory(title) {
 //                 repeat:{freq,interval,weekdays,until,skipHolidays}|null,
 //                 exceptions:{ 'YYYY-MM-DD': {deleted:true} | {title,cat,date,allDay,start,end,note} },
 //                 done, doneDates:{ 'YYYY-MM-DD': true },
+//                 pin: true → Countdown im Überblick (eigene Einträge und iCloud-Termine),
 //                 // nur bei iCloud-Terminen: cat (eigene Wahl), note, hidden, dupDone }
 // google (Server, Inhalt aus iCloud): { calendarId, eventId, title, description, date, endDate, allDay, start, end,
 //                    calendarName, path, guessCat, gone, match:null|'same'|'overlap', dup:{key,text}|null }
@@ -253,7 +254,7 @@ export function effectiveEntries(row, { showHidden = false, calCats = {} } = {})
       date: d.date, endDate: null, allDay: !!d.allDay,
       start: d.allDay ? null : (d.start || null), end: d.allDay ? null : (d.end || null),
       note: d.note || '', repeat: normRepeat(d.repeat), exceptions: d.exceptions || {},
-      done: !!d.done, doneDates: d.doneDates || {}, locked: false, link: null,
+      done: !!d.done, doneDates: d.doneDates || {}, locked: false, link: null, pin: !!d.pin,
     }];
   }
   if (g.gone || !isYmd(g.date)) return [];
@@ -284,7 +285,7 @@ export function effectiveEntries(row, { showHidden = false, calCats = {} } = {})
       date: g.date, endDate: g.endDate && g.endDate > g.date ? g.endDate : null,
       allDay: !!g.allDay, start: g.allDay ? null : g.start, end: g.allDay ? null : g.end,
       note: d.note || '', description: g.description || '', repeat: null, exceptions: {},
-      done: false, doneDates: {}, locked: true, link: null, hidden: !!d.hidden,
+      done: false, doneDates: {}, locked: true, link: null, hidden: !!d.hidden, pin: !!d.pin,
       calendarId: g.calendarId || null, calendarName: g.calendarName || null,
     });
   }
@@ -496,6 +497,38 @@ export function buildDay(rows, s, opts = {}) {
     holidays: holidaysOn(s, opts.state || DEFAULT_STATE),
     allDayBlocks, blocks, looseTasks, overlaps,
   };
+}
+
+// ───────────────────────── Neuer Eintrag über den Connector ─────────────────────────
+
+/** Eingaben von add_entry prüfen und in ein data-Objekt übersetzen; wirft bei Unklarem, statt zu raten */
+export function newEntryData({ kind, title, date, all_day = false, start = null, end = null, category = null, note = '' }) {
+  const name = String(title || '').replace(/\s+/g, ' ').trim();
+  if (!name) throw new Error('Der Titel fehlt.');
+  if (!isYmd(date)) throw new Error('Datum bitte als JJJJ-MM-TT.');
+  for (const t of [start, end]) if (t && (!isHm(t) || t === '24:00')) throw new Error('Uhrzeit bitte als HH:MM (00:00 bis 23:59).');
+  const task = kind === 'aufgabe';
+  if (task && (end || all_day)) throw new Error('Eine Aufgabe hat nur ein Datum und höchstens eine Uhrzeit.');
+  if (!task && all_day && (start || end)) throw new Error('Ganztägig und Uhrzeit schließen sich aus.');
+  if (!task && !all_day && !start) throw new Error('Ein Termin braucht eine Uhrzeit oder all_day = true.');
+  if (start && start === end) throw new Error('Start und Ende sind gleich.');
+  const data = { kind: task ? 'task' : 'block', title: name.slice(0, 200), cat: CATS.includes(category) ? category : guessCategory(name), date, allDay: !task && !!all_day };
+  if (start) data.start = start;
+  if (start && !task) data.end = end || fromMin((toMin(start) + 60) % 1440);
+  const n = String(note || '').trim().slice(0, 4000);
+  if (n) data.note = n;
+  return data;
+}
+/** Gibt es am selben Tag zur selben Zeit schon einen Eintrag mit ähnlichem Titel? */
+export function findSimilar(rows, data, opts = {}) {
+  const d = buildDay(rows, data.date, { ...opts, filter: 'alle' });
+  const pool = data.kind === 'task' ? [...d.blocks.flatMap((b) => b.tasks), ...d.looseTasks] : [...d.allDayBlocks, ...d.blocks];
+  return pool.find((x) => x.date === data.date && !!x.allDay === !!data.allDay && (x.start || null) === (data.start || null) && similarTitles(x.title, data.title)) || null;
+}
+/** Feste ID aus der Herkunft (z. B. Mail-ID): derselbe Auftrag legt nie zweimal an */
+export async function refRowId(ref) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`ref\u0000${ref}`));
+  return 'c_' + Array.from(new Uint8Array(hash)).slice(0, 16).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 // ───────────────────────── Abhaken ─────────────────────────

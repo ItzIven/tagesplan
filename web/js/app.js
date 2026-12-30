@@ -219,6 +219,7 @@ function ringCenter(day, now) {
   const clock = `<div class="clock">${esc(now.time)}</div>`;
   if (current) return `${clock}<div class="what">${esc(current.title)}</div><div class="sub">${current.continues ? 'läuft bis morgen' : `noch ${P.fmtDur(current.endMin - now.minutes)}`}</div>`;
   if (next) return `${clock}<div class="what">Frei</div><div class="sub">bis ${esc(next.start)}, noch ${P.fmtDur(next.startMin - now.minutes)}</div>`;
+  if (day.allDayBlocks.length) return `${clock}<div class="what">${esc(day.allDayBlocks[0].title)}</div><div class="sub">ganztägig${day.allDayBlocks.length > 1 ? `, und ${day.allDayBlocks.length - 1} weitere` : ''}</div>`;
   return `${clock}<div class="what">Frei</div><div class="sub">heute steht nichts mehr an</div>`;
 }
 function agendaRow(b, day) {
@@ -232,6 +233,15 @@ function renderNow(effs) {
   let html = `<div class="over"><div class="dial"><div class="ringbox">${ringHtml(day, now)}<div class="center">${ringCenter(day, now)}</div></div>`;
   if (day.allDayBlocks.length) html += `<div class="allchips">${day.allDayBlocks.map((b) => `<button class="chip ${b.cat}" data-k="${reg(b)}" data-open="block">${esc(b.title)}</button>`).join('')}</div>`;
   html += '</div><div class="panels">';
+
+  if (live) {
+    // Überschneidungen der nächsten zwei Wochen, unabhängig vom Filter
+    const clash = P.conflicts(effs, now.date, now.minutes, { state: settings.state });
+    if (clash.length) html += box('Überschneidungen', `<div class="rows">${clash.slice(0, 3).map((x) => `<button class="clash" data-goto="${x.date}"><b>${esc(x.a)}</b> und <b>${esc(x.b)}</b><small>${x.date === now.date ? 'heute' : esc(fmtDateShort(x.date))}, ${C.fromMin(x.from)}–${C.fromMin(x.to)}${x.more ? `, danach noch ${x.more}-mal` : ''}</small></button>`).join('')}</div>${clash.length > 3 ? `<p class="muted">und ${clash.length - 3} weitere in den nächsten zwei Wochen</p>` : ''}`, 'warn');
+    // Countdown
+    const pins = P.countdowns(effs, now.date, { state: settings.state }).filter(({ o }) => settings.filter === 'alle' || o.cat === settings.filter);
+    if (pins.length) html += box('Countdown', `<div class="counts">${pins.slice(0, 6).map(({ o, days }) => `<button class="count ${o.cat}" data-goto="${o.date}" aria-label="${esc(`${o.title}, ${days ? `noch ${days} Tage` : 'heute'}`)}"><b>${days || 'Heute'}</b><span>${days ? (days === 1 ? 'Tag' : 'Tage') : ''}</span><em>${esc(o.title)}</em><small>${esc(fmtDateShort(o.date))}${o.start ? `, ${esc(o.start)}` : ''}</small></button>`).join('')}</div>${pins.length > 6 ? `<p class="muted">und ${pins.length - 6} weitere</p>` : ''}`);
+  }
 
   // Liegengebliebenes
   const late = live ? P.overdueTasks(effs, now.date).filter((t) => settings.filter === 'alle' || t.cat === settings.filter) : [];
@@ -428,6 +438,18 @@ for (const b of $$('[data-action="menu"]')) b.addEventListener('click', openMenu
 for (const b of $$('[data-action="search"]')) b.addEventListener('click', openSearch);
 $('#add').addEventListener('click', () => openNew({}));
 
+// Wischen blättert (Überblick, Tag, Monat). Die Woche und das Jahr scrollen selbst.
+let touch = null;
+view.addEventListener('touchstart', (e) => { const t = e.touches[0]; touch = e.touches.length === 1 && ['now', 'day', 'month'].includes(settings.view) && t.clientX > 24 && t.clientX < innerWidth - 24 ? { x: t.clientX, y: t.clientY, at: Date.now() } : null; }, { passive: true });
+view.addEventListener('touchmove', (e) => { if (e.touches.length > 1) touch = null; }, { passive: true });
+view.addEventListener('touchcancel', () => { touch = null; }, { passive: true });
+view.addEventListener('touchend', (e) => {
+  if (!touch) return;
+  const dx = e.changedTouches[0].clientX - touch.x, dy = e.changedTouches[0].clientY - touch.y, quick = Date.now() - touch.at < 600;
+  touch = null;
+  if (quick && Math.abs(dx) > 60 && Math.abs(dx) > 2 * Math.abs(dy)) go(dx < 0 ? 1 : -1);
+}, { passive: true });
+
 // Klicks im Inhalt (Delegation)
 function onContentClick(e) {
   const chk = e.target.closest('.check');
@@ -604,6 +626,7 @@ function syncEditorUi() {
   $('#ed-monthhint').classList.toggle('hidden', !(freq === 'monthly' && +$('#ed-date').value.slice(8) > 28));
   $('#ed-iv-wrap').firstChild.textContent = `Alle … ${unit} `;
   $('#ed-repeat-wrap').classList.toggle('hidden', !!locked);
+  $('#ed-pin').closest('label').classList.toggle('hidden', ed.row?.google?.type === 'reminder');
   $('#ed-kind').classList.toggle('hidden', !!locked);
 }
 
@@ -633,6 +656,7 @@ function openNew(preset) {
   $('#ed-until').value = '';
   $('#ed-skiphol').checked = false;
   $('#ed-done').checked = false;
+  $('#ed-pin').checked = false;
   $('#ed-google').classList.add('hidden');
   $('#ed-hidden-wrap').classList.add('hidden');
   $('#ed-delete').classList.add('hidden');
@@ -675,9 +699,10 @@ function openEditor(seg) {
   $('#ed-until').value = r && r.until ? r.until : '';
   $('#ed-skiphol').checked = !!(r && r.skipHolidays);
   $('#ed-done').checked = !!seg.done;
+  $('#ed-pin').checked = !!d.pin;
   if (google) {
     const g = $('#ed-google');
-    g.innerHTML = `${google.type === 'reminder' ? `Aus der Erinnerungsliste „${esc(google.calendarName || '')}“. <b>Bitte in der Erinnerungen-App ändern und abhaken.</b>` : 'Dieser Termin kommt aus dem iCloud-Kalender. <b>Titel und Zeiten bitte in der Kalender-App ändern.</b>'}${seg.description ? `<div class="muted" style="margin-top:6px;white-space:pre-wrap">${esc(seg.description)}</div>` : ''}<div class="muted" style="margin-top:6px">Hier änderbar: Privat/Arbeit, eigene Notiz, ausblenden.</div>`;
+    g.innerHTML = `${google.type === 'reminder' ? `Aus der Erinnerungsliste „${esc(google.calendarName || '')}“. <b>Bitte in der Erinnerungen-App ändern und abhaken.</b>` : 'Dieser Termin kommt aus dem iCloud-Kalender. <b>Titel und Zeiten bitte in der Kalender-App ändern.</b>'}${seg.description ? `<div class="muted" style="margin-top:6px;white-space:pre-wrap">${esc(seg.description)}</div>` : ''}<div class="muted" style="margin-top:6px">Hier änderbar: Kategorie, eigene Notiz${google.type === 'reminder' ? '' : ', Countdown'}, ausblenden.</div>`;
     g.classList.remove('hidden');
     $('#ed-hidden-wrap').classList.remove('hidden');
     $('#ed-hidden').checked = !!d.hidden;
@@ -707,6 +732,7 @@ function readForm() {
     until: $('#ed-until').value || null, skipHolidays: $('#ed-skiphol').checked,
   } : null;
   f.done = $('#ed-done').checked;
+  f.pin = $('#ed-pin').checked || undefined;
   return f;
 }
 function validate(f, seriesStart = f.date) {
@@ -737,6 +763,7 @@ ed.form.addEventListener('submit', async (e) => {
     if (!data.note) delete data.note;
     data.hidden = $('#ed-hidden').checked || undefined;
     if (!data.hidden) delete data.hidden;
+    if (f.pin) data.pin = true; else delete data.pin;
     save(data);
     ed.dlg.close();
     if ($('#ed-hidden').checked) toast('Ausgeblendet. Wieder einblenden: Menü → „Ausgeblendete iCloud-Termine zeigen“.');
@@ -746,7 +773,7 @@ ed.form.addEventListener('submit', async (e) => {
   const err = validate(f, inSeries ? row.data.date : f.date);
   if (err) { $('#ed-err').textContent = err; return; }
   if (ed.isNew) {
-    const data = { kind: f.kind, title: f.title, cat: f.cat, date: f.date, allDay: f.allDay, start: f.start, end: f.end, note: f.note, repeat: f.repeat };
+    const data = { kind: f.kind, title: f.title, cat: f.cat, date: f.date, allDay: f.allDay, start: f.start, end: f.end, note: f.note, repeat: f.repeat, pin: f.pin };
     if (f.kind === 'task' && f.done) { if (f.repeat) data.doneDates = { [f.date]: true }; else data.done = true; }
     S.put(newId(), clean(data));
     ed.dlg.close();
@@ -762,6 +789,7 @@ ed.form.addEventListener('submit', async (e) => {
     const scope = repeatChanged ? 'all' : onlyDone ? 'one' : await askScope('Ändern');
     if (!scope) return;
     const data = JSON.parse(JSON.stringify(old));
+    data.pin = f.pin; // gilt immer für die ganze Serie
     let occ = seg.occDate;
     if (scope === 'one') {
       const ex = { ...(data.exceptions?.[seg.occDate] || {}) };
@@ -798,7 +826,7 @@ ed.form.addEventListener('submit', async (e) => {
     }
     save(clean(data));
   } else {
-    const data = { ...old, kind: f.kind, title: f.title, cat: f.cat, date: f.date, allDay: f.allDay, start: f.start, end: f.end, note: f.note, repeat: f.repeat };
+    const data = { ...old, kind: f.kind, title: f.title, cat: f.cat, date: f.date, allDay: f.allDay, start: f.start, end: f.end, note: f.note, repeat: f.repeat, pin: f.pin };
     if (f.kind === 'task') { if (f.repeat) { data.doneDates = f.done ? { [f.date]: true } : {}; delete data.done; } else data.done = f.done; }
     save(clean(data));
   }

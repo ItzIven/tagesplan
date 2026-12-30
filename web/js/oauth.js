@@ -45,7 +45,7 @@ async function consent() {
   const host = hostOf(data.redirect_uri), claude = host === 'claude.ai' || host === 'claude.com';
   show(`„${data.client?.name || 'Unbekannte App'}“ möchte auf deinen Tagesplan zugreifen`, `
     <p>Angemeldet als <b>${esc(data.user?.email)}</b></p>
-    <ul><li>deinen Tagesplan lesen</li><li>Aufgaben abhaken oder wieder öffnen</li></ul>
+    <ul><li>deinen Tagesplan lesen</li><li>Aufgaben abhaken oder wieder öffnen</li><li>neue Termine und Aufgaben anlegen, aber nichts ändern oder löschen</li></ul>
     <p>Danach geht es weiter zu: <code>${esc(host || data.redirect_uri)}</code></p>
     ${claude ? '' : '<p class="err-text">⚠ Das ist nicht Claude. Erlaube den Zugriff nur, wenn du diese Verbindung gerade selbst gestartet hast.</p>'}
     <div style="display:flex;gap:8px"><button class="btn primary" style="flex:1" id="yes">Erlauben</button><button class="btn" style="flex:1" id="no">Ablehnen</button></div>`);

@@ -45,7 +45,7 @@ test('Schnelleingabe lässt Unklares im Titel und stürzt nie ab', () => {
   }
 });
 test('Kategorie Sport', () => {
-  for (const t of ['Training', 'Karow TT?', 'Volleyball', '37. Landespokalturnier Erw. A', 'Jugendtrainer']) assert.equal(C.guessCategory(t), 'sport', t);
+  for (const t of ['Training', 'Auswärts TT?', 'Volleyball', '5. Landespokalturnier Herren', 'Jugendtrainer']) assert.equal(C.guessCategory(t), 'sport', t);
   for (const t of ['Dein PokerStars-Turnier', 'Andrea Geburtstag', 'Oma besuchen']) assert.equal(C.guessCategory(t), 'privat', t);
   assert.equal(C.guessCategory('Trainingsplan Besprechung'), 'arbeit');
 });

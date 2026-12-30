@@ -9,10 +9,13 @@
 
 - **Schnelleingabe rät nie still.** Sie füllt das sichtbare Formular aus; was sie nicht versteht, bleibt im Titel.
 
+- **Claude legt an, mehr nicht.** Über den Connector entstehen neue Einträge nur im Tagesplan, nie doppelt aus derselben Quelle (`ref`); ändern und löschen bleibt Handarbeit.
+- **Countdown** ist eine eigene Angabe am Eintrag (`pin`), auch bei iCloud-Terminen.
+
 ## Messbare Ziele
 - Änderung im iCloud-Kalender ist nach höchstens 5 Minuten auf dem Server, beim Öffnen der App früher.
 - Serientermine: keine Abweichung gegenüber einer unabhängigen Bibliothek (zuletzt 1.500 zufällige Serien, 0 Abweichungen).
 
 ## Offen
-- Claude-Connector verbinden, Widgets für iPhone und iPad
+- Countdown im iPhone-Widget
 - Erinnerungen aus dem Tagesplan heraus abhaken

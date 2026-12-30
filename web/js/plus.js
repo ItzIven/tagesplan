@@ -136,6 +136,39 @@ export function overdueTasks(effs, today, days = 60) {
   const from = C.addDays(today, -days);
   return effs.filter((e) => e.kind === 'task' && e.source === 'app' && !e.repeat && !e.done && e.date < today && e.date >= from).sort((a, b) => (a.date < b.date ? -1 : 1));
 }
+/** Einträge mit Countdown: nächster Termin ab heute, nächster zuerst. Mehrtägiges, das schon läuft, hat days = 0. */
+export function countdowns(effs, today, { state } = {}) {
+  const out = [];
+  for (const e of effs) {
+    if (!e.pin || (e.kind === 'task' && !e.repeat && e.done)) continue;
+    let o = null;
+    if (!e.repeat) { const x = C.makeOccurrence(e, e.date); if (x && (x.endDate > today ? x.endDate : x.date) >= today) o = x; }
+    else {
+      const cand = Object.keys(e.exceptions).filter((k) => C.isYmd(e.exceptions[k]?.date) && C.seriesOccursOn(e, k, state)).map((k) => C.makeOccurrence(e, k));
+      for (let i = 0, d = e.date > today ? e.date : today; i < 1500; i++, d = C.addDays(d, 1)) {
+        if (!C.seriesOccursOn(e, d, state)) continue;
+        const x = C.makeOccurrence(e, d);
+        if (x && x.date >= today && !x.done) { cand.push(x); break; }
+      }
+      o = cand.filter((x) => x && x.date >= today && !x.done).sort((a, b) => (a.date < b.date ? -1 : 1))[0] || null;
+    }
+    if (o) out.push({ o, days: Math.max(0, C.diffDays(today, o.date)) });
+  }
+  return out.sort((a, b) => a.days - b.days || a.o.title.localeCompare(b.o.title, 'de'));
+}
+/** Überschneidungen ab jetzt für `days` Tage; wiederkehrend gleiche Paare nur einmal */
+export function conflicts(effs, today, minutes, { state, days = 14 } = {}) {
+  const out = new Map();
+  for (let i = 0; i < days; i++) {
+    const date = C.addDays(today, i);
+    for (const x of C.buildDay(null, date, { effs, filter: 'alle', state }).overlaps) {
+      if (i === 0 && x.to <= minutes) continue;
+      const k = [x.aTitle, x.bTitle].sort().join('\u0000');
+      if (out.has(k)) out.get(k).more++; else out.set(k, { date, from: x.from, to: x.to, a: x.aTitle, b: x.bTitle, more: 0 });
+    }
+  }
+  return [...out.values()];
+}
 export function fmtDur(min) {
   const h = Math.floor(min / 60), m = min % 60;
   return h ? (m ? `${h} Std. ${m} Min.` : `${h} Std.`) : `${m} Min.`;

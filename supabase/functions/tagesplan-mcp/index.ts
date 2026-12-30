@@ -1,5 +1,5 @@
 // MCP-Server „Tagesplan“ für Claude. Anmeldung über Supabase Auth (OAuth 2.1), Datenzugriff mit dem Token des Nutzers (RLS gilt).
-// Genau zwei Werkzeuge: get_day (nur lesen) und set_task_done (ein Häkchen).
+// Drei Werkzeuge: get_day (nur lesen), set_task_done (ein Häkchen), add_entry (nur Neues anlegen). Ändern und Löschen gibt es hier nicht.
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { pipeline } from '@supabase/middleware';
 import { withOAuthProtectedResource, withSupabase } from '@supabase/server';
@@ -36,15 +36,15 @@ const Day = z.object({
 });
 
 // deno-lint-ignore no-explicit-any
-function makeServer(supabase: any) {
-  const server = new McpServer({ name: 'tagesplan', title: 'Tagesplan', version: '1.0.0' });
+function makeServer(supabase: any, userId: string) {
+  const server = new McpServer({ name: 'tagesplan', title: 'Tagesplan', version: '1.1.0' });
 
   server.registerTool('get_day', {
     title: 'Tag lesen',
-    description: 'Liest den Tagesplan für einen Tag oder zwei aufeinanderfolgende Tage: Feiertag, Blöcke mit ihren Aufgaben, Aufgaben ohne Block und den letzten iCloud-Abgleich. Zeiten in Europe/Berlin.',
+    description: 'Liest den Tagesplan für einen Tag oder bis zu 14 aufeinanderfolgende Tage: Feiertag, Blöcke mit ihren Aufgaben, Aufgaben ohne Block und den letzten iCloud-Abgleich. Zeiten in Europe/Berlin.',
     inputSchema: z.object({
       date: ymd.optional().describe('Erster Tag als JJJJ-MM-TT; ohne Angabe heute (Europe/Berlin)'),
-      days: z.number().int().min(1).max(2).default(1).describe('Anzahl Tage: 1 oder 2'),
+      days: z.number().int().min(1).max(14).default(1).describe('Anzahl Tage, 1 bis 14'),
       filter: z.enum(['alle', 'arbeit', 'kawa', 'sport', 'privat']).default('alle'),
     }),
     outputSchema: z.object({ timezone: z.string(), now: z.string(), filter: z.string(), last_calendar_sync: z.string().nullable(), days: z.array(Day) }),
@@ -105,6 +105,52 @@ function makeServer(supabase: any) {
     }
     return fail('Die Aufgabe wird gerade an anderer Stelle geändert. Bitte noch einmal versuchen.');
   });
+
+  server.registerTool('add_entry', {
+    title: 'Eintrag anlegen',
+    description: 'Legt genau einen neuen Termin oder eine neue Aufgabe im Tagesplan an. Ändert und löscht nichts und schreibt nicht in den iCloud-Kalender. Steht am selben Tag zur selben Zeit schon etwas mit ähnlichem Titel, wird nichts angelegt und der vorhandene Eintrag gemeldet. Zeiten in Europe/Berlin. Fehlt das Ende, wird eine Stunde angenommen (end_assumed).',
+    inputSchema: z.object({
+      kind: z.enum(['termin', 'aufgabe']).default('termin'),
+      title: z.string().min(1).max(200),
+      date: ymd.describe('Tag als JJJJ-MM-TT'),
+      all_day: z.boolean().default(false).describe('Ganztägiger Termin'),
+      start: z.string().max(5).optional().describe('HH:MM; bei Terminen nötig, wenn nicht ganztägig'),
+      end: z.string().max(5).optional().describe('HH:MM; vor dem Start heißt: endet am Folgetag'),
+      category: z.enum(['arbeit', 'kawa', 'sport', 'privat']).optional().describe('kawa = GbR, arbeit = Finanzamt; ohne Angabe aus dem Titel abgeleitet'),
+      note: z.string().max(4000).optional().describe('Notiz, z. B. Ort, Ansprechpartner, Herkunft'),
+      ref: z.string().min(1).max(300).optional().describe('Eindeutige Herkunft, z. B. die Mail-ID; bei mehreren Terminen aus einer Mail mit Zusatz wie „-2“. Dieselbe ref legt nie zweimal an, auch nicht nach dem Löschen.'),
+      allow_similar: z.boolean().default(false).describe('Trotz ähnlichem Eintrag zur selben Zeit anlegen. Nur nach Rückfrage beim Nutzer.'),
+    }),
+    outputSchema: z.object({ created: z.boolean(), reason: z.string().nullable(), end_assumed: z.boolean(), entry: z.object({ id: z.string(), kind: z.string(), title: z.string(), category: z.string(), date: z.string(), all_day: z.boolean(), start: z.string().nullable(), end: z.string().nullable() }) }),
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  }, async ({ ref, allow_similar, ...input }) => {
+    // deno-lint-ignore no-explicit-any
+    const fail = (text: string): any => ({ isError: true, content: [{ type: 'text', text }] });
+    // deno-lint-ignore no-explicit-any
+    const show = (id: string, e: any) => ({ id, kind: e.kind === 'task' ? 'aufgabe' : 'termin', title: String(e.title || '').slice(0, 200), category: e.cat || 'privat', date: e.date, all_day: !!e.allDay, start: e.start || null, end: e.end || null });
+    // deno-lint-ignore no-explicit-any
+    let data: any;
+    // deno-lint-ignore no-explicit-any
+    try { data = C.newEntryData(input as any); } catch (e) { return fail((e as Error).message); }
+    const end_assumed = data.kind === 'block' && !data.allDay && !input.end;
+    const id = ref ? await C.refRowId(ref) : crypto.randomUUID();
+    // deno-lint-ignore no-explicit-any
+    const already = async (): Promise<any> => {
+      const { data: old, error } = await supabase.from('tagesplan_entries').select('data,deleted').eq('id', id).maybeSingle();
+      if (error) throw new Error('Daten konnten nicht gelesen werden');
+      return old && result({ created: false, reason: old.deleted ? 'aus dieser Quelle schon angelegt, vom Nutzer gelöscht' : 'aus dieser Quelle schon angelegt', end_assumed: false, entry: show(id, old.data) });
+    };
+    if (ref) { const old = await already(); if (old) return old; }
+    if (!allow_similar) {
+      const rows = await loadRows(supabase);
+      const twin = C.findSimilar(rows, data, { state: C.stateOf(rows) });
+      if (twin) return result({ created: false, reason: 'ähnlicher Eintrag zur selben Zeit vorhanden', end_assumed: false, entry: show(twin.id, twin) });
+    }
+    const { error } = await supabase.from('tagesplan_entries').insert({ user_id: userId, id, data, deleted: false });
+    if (error?.code === '23505') { const old = await already(); if (old) return old; }
+    if (error) return fail('Der Eintrag konnte nicht gespeichert werden.');
+    return result({ created: true, reason: null, end_assumed, entry: show(id, data) });
+  });
   return server;
 }
 
@@ -116,6 +162,6 @@ Deno.serve(pipeline(
     if (!owner || ctx.userClaims?.id !== owner) {
       return new Response(JSON.stringify({ error: 'forbidden', message: 'Dieses Konto hat keinen Zugriff.' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
     }
-    return await createMcpHandler(() => makeServer(ctx.supabase)).fetch(req);
+    return await createMcpHandler(() => makeServer(ctx.supabase, owner)).fetch(req);
   },
 ));
