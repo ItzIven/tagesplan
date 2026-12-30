@@ -9,6 +9,7 @@
 - **Abgleich starten** dürfen nur der Zeitplan (Schlüssel im Vault) und das Besitzerkonto (`TP_USER_ID`).
 - **Erinnerungen senden** darf nur, wer den Schlüssel aus der App hat. Er wird einmal angezeigt, nur als Hash gespeichert, gilt allein für diesen Import und verfällt, sobald ein neuer erzeugt wird. Einen Kurzbefehl mit Schlüssel nie teilen.
 - **Der Claude-Connector** kann lesen, Aufgaben abhaken und neue Einträge anlegen. Er hat kein Werkzeug zum Ändern oder Löschen und schreibt nie nach iCloud.
+- **Mitteilungen** sind Ende-zu-Ende für das Gerät verschlüsselt; der Push-Dienst (Apple, Google, Mozilla, Microsoft) sieht keinen Inhalt. Gesendet wird nur an deren Adressen. Das Schlüsselpaar liegt im Vault, Geräteadressen sind nur für den Server lesbar, beim Abmelden wird das Gerät ausgetragen.
 - **OAuth-Apps** werden nur von Hand angelegt; die offene Selbstregistrierung in Supabase bleibt aus.
 - **Protokolle** enthalten keine Termininhalte.
 - `ICLOUD_BASE` ist nur für lokale Tests und wird im echten Projekt nie gesetzt.

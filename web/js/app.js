@@ -3,6 +3,7 @@ import * as C from './core.js';
 import * as S from './store.js';
 import * as Sync from './sync.js';
 import * as P from './plus.js';
+import * as Push from './push.js';
 
 export const APP_VERSION = '__BUILD__';
 
@@ -892,11 +893,13 @@ function openMenu() {
       <label class="switch"><input type="checkbox" id="mn-hidden" ${settings.showHidden ? 'checked' : ''}> Ausgeblendete iCloud-Termine zeigen</label>
       <div class="muted" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px"><span class="hol free">Feiertag (${esc(C.STATES[settings.state])})</span><span class="hol other">nur andere Länder</span><span class="hol none">kein gesetzlicher Feiertag</span></div></section>
     ${calendarsHtml()}
+    <section id="menu-push"></section>
     <section id="menu-reminders"></section>
     <section class="muted">Version ${esc(APP_VERSION)} · <button class="btn ghost" id="mn-update" style="height:auto;padding:0;border:0;text-decoration:underline">Nach Update suchen</button><br>Tastatur: ← → blättern, T heute, N neu, S suchen, U/D/W/M/J Ansicht</section>`;
   Sync.renderMenu($('#menu-sync'));
   $('#mn-theme').onchange = (e) => { settings.theme = e.target.value; saveSettings(); applyTheme(); render(); };
   Sync.renderReminders($('#menu-reminders'));
+  Push.render($('#menu-push'), toast);
   for (const el of $$('[data-cal]', body)) el.onchange = () => {
     const old = S.get(C.SETTINGS_ID)?.data || {}, calCats = { ...(old.calCats || {}) };
     if (el.value) calCats[el.dataset.cal] = el.value; else delete calCats[el.dataset.cal];
@@ -963,7 +966,8 @@ document.addEventListener('visibilitychange', () => {
 });
 setInterval(tickNow, 30 * 1000);
 render();
-Sync.init({ render, renderStatus, toast, openMenu: () => { if (!$('#menu').open) openMenu(); } });
+Sync.init({ render, renderStatus, toast, openMenu: () => { if (!$('#menu').open) openMenu(); }, onLogin: Push.refresh, beforeLogout: Push.disable });
+navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type === 'open' && !$('#editor').open) { $$('dialog[open]').forEach((d) => d.close()); setView('now', C.isYmd(e.data.date) ? e.data.date : C.berlinNow().date); } });
 window.tagesplan = { render, C, S, Sync, settings }; // für Tests und Fehlersuche
 
 // Service Worker: neue Version wird beim nächsten Öffnen aktiv

@@ -3,7 +3,7 @@
 const VERSION = '__BUILD__';
 const CACHE = 'tagesplan-' + VERSION;
 const ASSETS = [
-  './', 'index.html', 'oauth.html', 'css/app.css', 'js/app.js', 'js/core.js', 'js/store.js', 'js/sync.js', 'js/config.js', 'js/oauth.js', 'js/plus.js', 'js/theme.js',
+  './', 'index.html', 'oauth.html', 'css/app.css', 'js/app.js', 'js/core.js', 'js/store.js', 'js/sync.js', 'js/config.js', 'js/oauth.js', 'js/plus.js', 'js/push.js', 'js/theme.js',
   'vendor/supabase.js', 'fonts/inter-latin-wght-normal.woff2', 'fonts/inter-latin-ext-wght-normal.woff2', 'fonts/saira-latin-wght-normal.woff2',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];
@@ -33,5 +33,25 @@ self.addEventListener('fetch', (e) => {
       if (req.mode === 'navigate') { const idx = await cache.match('index.html'); if (idx) return idx; }
       throw err;
     }
+  })());
+});
+
+// Mitteilungen: Jede muss angezeigt werden, sonst entzieht iOS die Erlaubnis.
+self.addEventListener('push', (e) => {
+  let m = {};
+  try { m = e.data.json(); } catch { /* leer oder unlesbar */ }
+  e.waitUntil(self.registration.showNotification(String(m.title || 'Tagesplan'), {
+    body: String(m.body || ''), tag: m.tag || undefined, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', lang: 'de',
+    data: { date: /^\d{4}-\d{2}-\d{2}$/.test(m.date) ? m.date : null },
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const date = e.notification.data?.date, url = new URL(date ? `./?view=now&date=${date}` : './', self.registration.scope).href;
+  e.waitUntil((async () => {
+    const [win] = await self.clients.matchAll({ type: 'window' });
+    if (!win) return self.clients.openWindow(url);
+    await win.focus().catch(() => {});
+    win.postMessage({ type: 'open', date });
   })());
 });

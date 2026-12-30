@@ -13,7 +13,7 @@ const OVERLAP_MS = 10 * 1000;
 const PAGE = 1000;
 
 let sb = null;
-let ui = { render() {}, renderStatus() {}, toast() {}, openMenu() {} };
+let ui = { render() {}, renderStatus() {}, toast() {}, openMenu() {}, onLogin() {}, async beforeLogout() {} };
 let user = null;
 let channel = null;
 let pushTimer = null;
@@ -82,6 +82,7 @@ async function onUser(u) {
   state.phase = 'syncing';
   ui.renderStatus();
   subscribe();
+  ui.onLogin();
   await kick();
 }
 
@@ -315,6 +316,7 @@ export function renderMenu(el) {
     el.querySelector('#sy-now').onclick = async () => { await kick(); ui.toast(state.phase === 'error' ? 'Sync-Fehler: ' + state.error : 'Synchronisiert.'); };
     el.querySelector('#sy-out').onclick = async () => {
       if (S.dirtyRows().length && !confirm('Es gibt noch nicht hochgeladene Änderungen. Trotzdem abmelden?')) return;
+      await ui.beforeLogout(); // Mitteilungen dieses Kontos auf dem Gerät beenden
       newEpoch();
       await sb.auth.signOut({ scope: 'local' });
       await onUser(null);

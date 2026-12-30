@@ -12,6 +12,8 @@
 - **Claude legt an, mehr nicht.** Über den Connector entstehen neue Einträge nur im Tagesplan, nie doppelt aus derselben Quelle (`ref`); ändern und löschen bleibt Handarbeit.
 - **Countdown** ist eine eigene Angabe am Eintrag (`pin`), auch bei iCloud-Terminen.
 
+- **Mitteilungen** (Web Push) gehen je Anlass genau einmal raus und nie mehr als 15 Minuten zu spät. Voreinstellung: Morgenüberblick 7 Uhr, 30 Minuten vor Terminen, nur für Einträge aus dem Tagesplan, weil iCloud-Termine schon die Kalender-App meldet.
+
 ## Messbare Ziele
 - Änderung im iCloud-Kalender ist nach höchstens 5 Minuten auf dem Server, beim Öffnen der App früher.
 - Serientermine: keine Abweichung gegenüber einer unabhängigen Bibliothek (zuletzt 1.500 zufällige Serien, 0 Abweichungen).
